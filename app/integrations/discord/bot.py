@@ -1,0 +1,261 @@
+"""KREUU on Discord.  Run:  python -m app.integrations.discord.bot
+
+Setup in the Discord Developer Portal (https://discord.com/developers/applications):
+1. New Application -> Bot -> Reset Token -> put it in DISCORD_BOT_TOKEN.
+2. Bot -> Privileged Gateway Intents -> turn ON "Message Content Intent".
+3. OAuth2 -> copy Client ID and Client Secret into DISCORD_CLIENT_ID / DISCORD_CLIENT_SECRET.
+4. OAuth2 -> Redirects -> add https://<your-api>/api/v1/discord/callback, and put the same
+   URL in DISCORD_REDIRECT_URI. The website's "Add to Discord" link then sets everything up.
+
+Each personality speaks with its own name and avatar (via a channel webhook, if KREUU has
+"Manage Webhooks"); otherwise KREUU replies normally with the personality's emoji.
+Slash commands: /kreuu-help, /personality, /mode, /summary, /catchup, /recap, /search, /news,
+/remind, /read-history, /decisions, /panel, /connect.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import time
+
+try:
+    import discord
+    from discord import app_commands
+except ImportError as exc:  # pragma: no cover
+    raise SystemExit("Install the Discord library first:  pip install discord.py") from exc
+
+from app.core.ai import personas
+from app.core.ai.types import Action, Message, Reply
+from app.core.container import Container, get_container
+from app.integrations.discord.normalise import chunk, history_message, to_message
+
+log = logging.getLogger("kreuu.discord")
+WEBHOOK_NAME = "KREUU"
+
+
+class KreuuBot(discord.Client):
+    def __init__(self, container: Container):
+        intents = discord.Intents.default()
+        intents.message_content = True
+        super().__init__(intents=intents,
+                         allowed_mentions=discord.AllowedMentions(everyone=False, roles=False, users=True))
+        self.c = container
+        self.tree = app_commands.CommandTree(self)
+        self._hooks: dict[int, discord.Webhook | None] = {}
+        register_commands(self)
+
+    async def setup_hook(self) -> None:
+        await self.tree.sync()
+        self.loop.create_task(self._reminder_loop())
+
+    async def _reminder_loop(self) -> None:
+        await self.wait_until_ready()
+        while not self.is_closed():
+            try:
+                for r in await asyncio.to_thread(self.c.engine.due_reminders, "discord"):
+                    channel = self.get_channel(int(r["target"])) if r["target"].isdigit() else None
+                    if channel:
+                        await channel.send(r["message"])
+            except Exception:
+                log.exception("reminder loop")
+            await asyncio.sleep(30)
+
+    async def read_history(self, channel, days: int = 90, limit: int = 3000) -> dict:
+        """Read up to `limit` messages / `days` days of a channel into long memory."""
+        after = discord.utils.utcnow() - __import__("datetime").timedelta(days=days)
+        msgs = []
+        async for m in channel.history(limit=limit, after=after, oldest_first=True):
+            hm = history_message(m, self.user)
+            if hm:
+                msgs.append(hm)
+        return await asyncio.to_thread(self.c.engine.ingest_history, msgs)
+
+    async def on_ready(self):
+        log.info("KREUU online as %s in %d servers (AI: %s)", self.user, len(self.guilds), self.c.engine.provider.name)
+        await self.change_presence(activity=discord.Activity(type=discord.ActivityType.listening, name="@KREUU"))
+
+    async def on_guild_join(self, guild: discord.Guild):
+        channel = guild.system_channel or next(
+            (ch for ch in guild.text_channels if ch.permissions_for(guild.me).send_messages), None)
+        if not channel:
+            return
+        s = self.c.store.get_settings(f"discord:{guild.id}")
+        p = personas.get(s.persona)
+        embed = discord.Embed(
+            title=f"Hi {guild.name} 👋 I'm KREUU",
+            description=(f"Your group's AI teammate. Right now I'm **{p.emoji} {p.name}**: {p.tagline}.\n\n"
+                         "• Mention **@KREUU** to ask anything\n• **@KREUU catch me up** for a summary\n"
+                         "• **@KREUU log that** to save a decision\n• **/personality** to change my vibe\n\n"
+                         "I remember things only inside this server."),
+            colour=discord.Colour.from_str(p.colour[1]))
+        embed.set_thumbnail(url=self.avatar_url(p.key))
+        await channel.send(embed=embed)
+
+    async def on_message(self, message: discord.Message):
+        if message.author.bot or message.webhook_id or self.user is None:
+            return
+        msg = await to_message(message, self.user, self._is_our_webhook)
+        called = self.c.engine.is_called(msg)
+        try:
+            if called:
+                async with message.channel.typing():
+                    reply = await asyncio.to_thread(self.c.engine.receive, msg)
+            else:
+                reply = await asyncio.to_thread(self.c.engine.receive, msg)
+        except Exception:
+            log.exception("engine error")
+            if called:
+                await message.reply("Sorry, something went wrong on my side. Try again in a moment.",
+                                    mention_author=False)
+            return
+        if reply:
+            await self.send_reply(message, reply)
+            if reply.action == Action.BACKFILL:
+                started = time.time()
+                async with message.channel.typing():
+                    result = await self.read_history(message.channel)
+                await message.channel.send(
+                    f"📚 Done. I read {result['messages']:,} messages from the last 90 days and wrote "
+                    f"{result['digests']} memory notes in {int(time.time() - started)}s. "
+                    "Ask me anything about them, e.g. “@KREUU when did we talk about the budget?”")
+
+    # ---------------------------------------------------------------- output
+    def avatar_url(self, key: str) -> str:
+        return f"{self.c.settings.public_base_url.rstrip('/')}/static/avatars/{key}.png"
+
+    def _is_our_webhook(self, webhook_id: int | None) -> bool:
+        return bool(webhook_id) and any(h and h.id == webhook_id for h in self._hooks.values())
+
+    async def _webhook(self, channel) -> discord.Webhook | None:
+        if not isinstance(channel, discord.TextChannel):
+            return None
+        if channel.id in self._hooks:
+            return self._hooks[channel.id]
+        hook = None
+        if channel.permissions_for(channel.guild.me).manage_webhooks:
+            try:
+                hook = next((h for h in await channel.webhooks() if h.name == WEBHOOK_NAME and h.token), None)
+                hook = hook or await channel.create_webhook(name=WEBHOOK_NAME, reason="KREUU personalities")
+            except discord.HTTPException:
+                hook = None
+        self._hooks[channel.id] = hook
+        return hook
+
+    async def send_reply(self, message: discord.Message, reply: Reply) -> None:
+        p = personas.get(reply.persona)
+        parts = chunk(reply.text)
+        public_avatars = self.c.settings.public_base_url.startswith("https://")
+        hook = await self._webhook(message.channel) if public_avatars else None
+        if hook and reply.action != Action.PANEL:
+            first = parts[0]
+            if not reply.unprompted:
+                first = f"{message.author.mention} {first}"
+            try:
+                for i, part in enumerate(parts):
+                    await hook.send(first if i == 0 else part, username=p.display, avatar_url=self.avatar_url(p.key),
+                                    allowed_mentions=discord.AllowedMentions(users=[message.author]))
+                return
+            except discord.HTTPException:
+                self._hooks[message.channel.id] = None  # fall back below
+        head = f"{p.emoji} " if p.key != "guide" and reply.action != Action.PANEL else ""
+        if reply.unprompted:
+            await message.channel.send(head + parts[0])
+        else:
+            await message.reply(head + parts[0], mention_author=False)
+        for part in parts[1:]:
+            await message.channel.send(part)
+
+
+def register_commands(bot: KreuuBot) -> None:
+    tree = bot.tree
+    choices = [app_commands.Choice(name=f"{p.emoji} {p.name}: {p.tagline}"[:100], value=p.key)
+               for p in personas.PERSONAS.values()]
+
+    def as_message(inter: discord.Interaction, text: str) -> Message:
+        guild = inter.guild
+        return Message(platform="discord", group_id=str(guild.id if guild else inter.channel_id),
+                       author_id=str(inter.user.id), author_name=inter.user.display_name,
+                       text=f"@KREUU {text}", message_id=str(inter.id), mentions_bot=True, is_direct=guild is None,
+                       reply_target=str(inter.channel_id))
+
+    async def run(inter: discord.Interaction, text: str, ephemeral: bool = False):
+        await inter.response.defer(thinking=True, ephemeral=ephemeral)
+        reply = await asyncio.to_thread(bot.c.engine.receive, as_message(inter, text))
+        p = personas.get(reply.persona if reply else "guide")
+        for i, part in enumerate(chunk(reply.text if reply else "…")):
+            await inter.followup.send((f"{p.emoji} " if i == 0 and p.key != "guide" else "") + part,
+                                      ephemeral=ephemeral)
+
+    @tree.command(name="kreuu-help", description="What KREUU can do")
+    async def help_cmd(inter: discord.Interaction):
+        await run(inter, "help", ephemeral=True)
+
+    @tree.command(name="personality", description="Change KREUU's personality for this server")
+    @app_commands.choices(personality=choices)
+    async def personality(inter: discord.Interaction, personality: app_commands.Choice[str]):
+        await run(inter, f"be the {personality.value}")
+
+    @tree.command(name="mode", description="When should KREUU speak?")
+    @app_commands.choices(mode=[
+        app_commands.Choice(name="Only when mentioned", value="be quiet, only reply when mentioned"),
+        app_commands.Choice(name="Jump in when useful (smart)", value="you can jump in when useful"),
+        app_commands.Choice(name="Reply to most messages", value="reply to everything")])
+    async def mode(inter: discord.Interaction, mode: app_commands.Choice[str]):
+        await run(inter, mode.value)
+
+    @tree.command(name="summary", description="Catch up on the conversation")
+    async def summary(inter: discord.Interaction):
+        await run(inter, "catch me up")
+
+    @tree.command(name="decisions", description="Show this server's saved decisions")
+    async def decisions(inter: discord.Interaction):
+        await run(inter, "what have we decided?")
+
+    @tree.command(name="panel", description="Researcher, Challenger and Guide weigh in together")
+    async def panel(inter: discord.Interaction, question: str):
+        await run(inter, f"panel: {question}")
+
+    @tree.command(name="catchup", description="What did I miss since I was last here?")
+    async def catchup(inter: discord.Interaction):
+        await run(inter, "catch me up", ephemeral=True)
+
+    @tree.command(name="recap", description="Recap a time period, e.g. this week or last 30 days")
+    @app_commands.choices(period=[app_commands.Choice(name=n, value=n) for n in
+                                  ("today", "yesterday", "this week", "last 30 days", "last 90 days")])
+    async def recap(inter: discord.Interaction, period: app_commands.Choice[str]):
+        await run(inter, f"recap {period.value}")
+
+    @tree.command(name="search", description="Search the last 90 days of this server")
+    async def search(inter: discord.Interaction, what: str):
+        await run(inter, f"when did we talk about {what}")
+
+    @tree.command(name="news", description="Live news on any topic")
+    async def news_cmd(inter: discord.Interaction, topic: str = ""):
+        await run(inter, f"latest news on {topic}" if topic else "news headlines")
+
+    @tree.command(name="remind", description="Set a reminder for this channel")
+    async def remind(inter: discord.Interaction, what_and_when: str):
+        await run(inter, f"remind us {what_and_when}")
+
+    @tree.command(name="read-history", description="Let KREUU read this channel's last 90 days (up to 3,000 messages)")
+    async def read_hist(inter: discord.Interaction):
+        await inter.response.defer(thinking=True)
+        result = await bot.read_history(inter.channel)
+        await inter.followup.send(f"📚 Done. I read {result['messages']:,} messages and wrote "
+                                  f"{result['digests']} memory notes.")
+
+    @tree.command(name="connect", description="Link this server to your setup from kreuu.org")
+    async def connect(inter: discord.Interaction, code: str):
+        await run(inter, f"connect {code.strip()}", ephemeral=True)
+
+
+def main() -> None:
+    c = get_container()
+    if not c.settings.discord_bot_token:
+        raise SystemExit("Set DISCORD_BOT_TOKEN in .env first (see the README).")
+    KreuuBot(c).run(c.settings.discord_bot_token, log_handler=None)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    main()

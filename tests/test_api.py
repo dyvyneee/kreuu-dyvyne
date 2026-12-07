@@ -1,0 +1,82 @@
+import importlib
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
+    monkeypatch.setenv("KREUU_AI_PROVIDER", "mock")
+    monkeypatch.setenv("DISCORD_CLIENT_ID", "4242")
+    monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "KreuuBot")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
+    monkeypatch.setenv("KREUU_JWT_SECRET", "x" * 40)
+    monkeypatch.setenv("KREUU_PUBLIC_BASE_URL", "https://api.kreuu.org")
+    from app.core import container
+    container.get_container.cache_clear()
+    import app.main
+    importlib.reload(app.main)
+    return TestClient(app.main.app)
+
+
+SETUP = {"name": "D", "email": "d@x.co", "app": "discord", "group_name": "Crew", "persona": "warm",
+         "speak": "smart", "helps": ["summarise"], "memory": True}
+
+
+def test_health(client):
+    assert client.get("/health").json()["status"] == "ok"
+
+
+def test_website_forms(client):
+    assert client.post("/api/v1/waitlist", json={"email": "a@b.co", "consent": True}).status_code == 201
+    r = client.post("/api/v1/waitlist", json={"email": "nope"})
+    assert r.status_code == 422 and r.json() == {"error": "Enter a valid email address."}
+    assert client.post("/api/v1/feedback", json={"message": "Add WhatsApp!"}).status_code == 201
+    assert client.post("/api/v1/partners", json={"name": "T", "email": "t@x.co",
+                                                  "message": "Let's pilot this together"}).status_code == 201
+
+
+def test_setup_connect_page_go_and_callback(client):
+    out = client.post("/api/v1/setups", json=SETUP).json()
+    sid = out["setup_id"]
+    assert out["link"] == f"https://api.kreuu.org/connect/{sid}"
+    page = client.get(f"/connect/{sid}")
+    assert page.status_code == 200 and "Crew" in page.text and "Hype" in page.text and "/go/" in page.text
+    go = client.get(f"/go/{sid}/discord", follow_redirects=False)
+    assert go.status_code == 302 and go.headers["location"].startswith("https://discord.com/oauth2/authorize")
+    tg = client.get(f"/go/{sid}/telegram", follow_redirects=False)
+    assert tg.headers["location"] == f"https://t.me/KreuuBot?startgroup={sid}"
+    assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "pending"
+    cb = client.get(f"/api/v1/discord/callback?state={sid}&guild_id=998877665544", follow_redirects=False)
+    assert cb.status_code == 303 and cb.headers["location"] == f"/connect/{sid}?connected=1"
+    assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "connected"
+    assert client.get("/connect/doesnotexist").status_code == 404
+
+
+def test_avatars_and_personas(client):
+    items = client.get("/api/v1/personas").json()["items"]
+    assert {i["key"] for i in items} >= {"guide", "challenger", "scribe", "padi"}
+    img = client.get("/static/avatars/padi.png")
+    assert img.status_code == 200 and img.headers["content-type"] == "image/png"
+    assert client.get("/static/avatars/../config.py").status_code == 404
+
+
+def test_dashboard_flow(client):
+    r = client.post("/auth/register", json={"email": "u@x.co", "password": "Secret123", "name": "Ada"})
+    assert r.status_code == 201
+    h = {"Authorization": "Bearer " + r.json()["access_token"]}
+    assert client.get("/me", headers=h).json()["name"] == "Ada"
+    assert client.patch("/me/preferences", headers=h, json={"purposes": ["research"], "evil": 1}).json() == {
+        "purposes": ["research"]}
+    a = client.post("/assistant/requests", headers=h, json={"task_type": "brainstorm", "prompt": "Names for a tutoring app"})
+    assert a.status_code == 201 and a.json()["response"]
+    assert len(client.get("/assistant/requests", headers=h).json()["items"]) == 1
+    assert client.get("/me").status_code == 401
+    assert client.get("/me", headers={"Authorization": "Bearer junk"}).json()["error"]
+
+
+def test_cors_for_website(client):
+    r = client.options("/api/v1/waitlist", headers={"Origin": "https://kreuu.org",
+                                                    "Access-Control-Request-Method": "POST"})
+    assert r.status_code == 200 and r.headers.get("access-control-allow-origin")

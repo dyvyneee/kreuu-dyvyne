@@ -1,0 +1,96 @@
+KREUU live test with real AI (Gemini free tier), 7 Dec 2026
+Model: gemini-4-hydrogen, with fallback to gemini-3.6-flash when the daily quota ran out
+==================================================================
+
+Tunde: Guys, for the KREUU demo on 11 Dec, should we show Discord or Telegram?
+
+Chidi: Discord, the bot already works there
+
+Amara: But most Nigerian students use Telegram and WhatsApp more
+
+Tunde: idk, I'm not sure which one judges will care about
+  🤖 KREUU [guide] (jumped in unprompted): You're weighing a working build on Discord against student reach on Telegram. Judges usually care most about a smooth live demo first, then your distribution plan. Demoing on Discord while showing Telegram or WhatsApp as your rollout step covers both—unless a Telegram build is easy to test before 11 Dec.
+
+Chidi: @KREUU what do you think?
+  🤖 KREUU [guide]: Chidi, you all agree on the goal: a smooth 11 Dec demo that makes sense to the judges.
+     
+     My take: stick with Discord for the live demo so you don't risk last-minute bugs, and tackle Amara's point by putting Telegram and WhatsApp front and centre in your rollout plan. The only reason to switch is if you can test Telegram reliably well before 11 Dec.
+     
+     Tunde and Amara—does "demo Discord, pitch Telegram/WhatsApp" work for you?
+
+Amara: @KREUU ask the challenger to poke holes in showing only Discord
+  🤖 KREUU [challenger]: Amara’s right to pressure-test Discord-only:
+     
+     • **Adoption gap:** If Nigerian students aren't on Discord, judges may doubt anyone will use it. *Test:* Poll 15 students today for real numbers.
+     • **UX mismatch:** Discord channels are neat; Telegram and WhatsApp are messy flat chats, so your flow might break there. *Test:* Mock up 2 WhatsApp screens and show 3 friends.
+     • **Hand-wavy rollout:** Judges often dismiss "coming soon" platforms as unbuilt. *Test:* Spend an hour testing a basic Telegram ping to prove it’s feasible.
+     
+     Way forward: split these three quick tests today before locking your demo plan.
+
+Tunde: ok we've decided, let's go with Discord for the live demo and show Telegram in slides
+  🤖 KREUU [guide] (jumped in unprompted): Sounds like a decision. Want me to save it? Reply “@KREUU log that”.
+
+Chidi: @KREUU log that
+  🤖 KREUU [guide]: Saved for this group ✅
+     • Decision: Use Discord for the 11 Dec live demo and show Telegram in the slides.
+
+Amara: I'll prepare the slides by Wednesday
+
+Chidi: I will record a backup demo video by Thursday
+
+Tunde: @KREUU action items
+  🤖 KREUU [guide]: Action items for this group:
+     • Prepare the slides — Amara (due Wednesday)
+     • Record a backup demo video — Chidi (due Thursday)
+
+Amara: @KREUU be the padi
+  🤖 KREUU [padi]: 🇳🇬 Naija Padi here. Friendly Nigerian vibe, light Pidgin, still sharp. Say “@KREUU personalities” to meet the others.
+
+Tunde: @KREUU hype us up small, we're tired
+  🤖 KREUU [padi]: Tunde, I hear you—body no be firewood! 😮‍💨
+     
+     But honestly, you guys have done solid work already. Your 11 Dec plan is locked (working Discord demo live, Telegram rollout in the slides), Amara is handling the deck by Wednesday, and Chidi’s backup video for Thursday keeps you safe.
+     
+     No wahala at all—take a proper breather tonight, rest your heads, and come back fresh tomorrow. You’ve got this. We move! 💪🇳🇬
+
+
+Amara: @KREUU panel: should we charge students for KREUU or keep it free at first?
+  🤖 KREUU [guide]: 🔬 **Researcher:** Amara, **start with a free tier.**
+     
+     **Key Facts & Considerations:**
+     • **Adoption:** Students are highly price-sensitive. A free base tier minimizes friction, accelerating user acquisition and generating critical usage metrics for your demo/pitch.
+     • **Model:** Freemium is standard. Keep core features free; monetize advanced tools later.
+     
+     **Caveats & Verification:**
+     • Free access generates server/API costs without immediate revenue.
+     • *To verify:* Poll 20 target students on their willingness to pay for specific premium features before setting price points.
+     
+     ⚔️ **Challenger:** Amara, a free tier has real blind spots:
+     
+     • **Zero-value signal:** High free sign-ups don't equal product-market fit. People take free stuff they never actually value.
+     • **API cost explosion:** Heavy usage burns your funds before you prove anyone will ever pay.
+     • **Price anchoring:** Switching users from ₦0 to paid later causes massive backlash.
+     
+     **Way forward:** What would have to be true for students to pay ₦500/month? Run a 7-day trial instead of a permanent free tier to test real commitment.
+     
+     🧭 **Verdict:** Amara, both sides agree student budgets are tight and uncontrolled API costs are a serious risk.
+     
+     **Verdict:** A free tier builds quick user traction for your demo, but a time-limited trial better proves actual willingness to pay without burning your cash.
+     
+     **Next step:** Poll 20 target students today on whether they would pay ₦500/month for key features before picking a model.
+
+Chidi: @KREUU catch me up
+  🤖 KREUU [padi]: No wahala Chidi! Here is the quick run-down for you:
+     
+     • **Main Topics:** Demo platform for 11 Dec and KREUU student pricing.
+     • **Decided:** Use Discord for the live demo on 11 Dec and show Telegram in the slides.
+     • **Open Question:** Pricing strategy — free tier vs. a ₦500/month trial.
+     • **Amara owes:** Prepare slides by Wednesday.
+     • **Chidi owes:** Record backup demo video by Thursday.
+
+Tunde: @KREUU be the scribe
+  🤖 KREUU [scribe]: 📝 Scribe here. Quiet note-taker for decisions and tasks. Say “@KREUU personalities” to meet the others.
+
+Amara: Final answer: we'll use the purple logo on the slides, it's settled
+  🤖 KREUU [scribe]: 📝 Noted
+     • Decision: Use the purple logo on the slides.

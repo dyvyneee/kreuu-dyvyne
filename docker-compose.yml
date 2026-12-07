@@ -1,0 +1,21 @@
+# docker compose up --build   -> API on :8000, Discord bot, PostgreSQL
+services:
+  db:
+    image: postgres:16
+    environment: {POSTGRES_USER: kreuu, POSTGRES_PASSWORD: kreuu, POSTGRES_DB: kreuu}
+    volumes: [pgdata:/var/lib/postgresql/data]
+  api:
+    build: .
+    env_file: .env
+    environment: {DATABASE_URL: "postgresql://kreuu:kreuu@db:5432/kreuu"}
+    ports: ["8000:8000"]
+    depends_on: [db]
+  bot:
+    build: .
+    env_file: .env
+    environment: {DATABASE_URL: "postgresql://kreuu:kreuu@db:5432/kreuu"}
+    command: ["python", "-m", "app.integrations.discord.bot"]
+    depends_on: [db]
+    restart: unless-stopped
+volumes:
+  pgdata:

@@ -1,0 +1,86 @@
+KREUU live test 2: long memory, documents, images, languages, reminders (real Gemini, 7-8 Dec 2026)
+======================================================================
+📚 Loaded 700 messages over 58 days → 4 memory notes in 129s
+
+Example memory note:
+**Group Project Notes (Oct 8–21)**
+
+* **Key Info & Decisions:**
+  * **Hackathon Venue:** Yaba Tech Hub, 3rd floor (Confirmed by Tunde on Oct 13).
+  * **Upcoming Deadlines:** Mid-semester exams are next week (Noted by Chidi, Tunde).
+* **Work Updates & Commitments:**
+  * **Login Page:** Pushed to repo (Amara, Tunde, Bola, Chidi all worked on/pushed updates).
+  * **README:** Amara, Tunde, and Chidi committed to updating the README file.
+  * **App Feedback:** Logo update received positive feedback; Discord invite link is functional.
+* **Open Issues & Requests:**
+  * **Figma:** Unclear who is handling the Figma file.
+  * **Testing:** Need more student testers.
+  * **Tech Issues:** Telegram bot replies slowly; hostel WiFi is poor; missing Miva portal link.
+* **Logistics:** Proposed 9 PM standups and Google Meet calls.
+
+
+Bola: @KREUU where was the hackathon venue again? I forgot
+  🤖 KREUU [guide]: No problem, Bola! 
+     
+     On 13 Oct, Tunde confirmed that the hackathon venue is **Yaba Tech Hub, 3rd floor**.
+
+Amara: @KREUU when did we agree on pricing and what was it?
+  🤖 KREUU [guide]: On Friday 23 Oct, Chidi noted that the group agreed on the pricing: **free for students** and **₦2,000/month for clubs**. 
+     
+     He posted: *"We agreed pricing: free for students, ₦2,000/month for clubs"*.
+
+Chidi: @KREUU who said Paystack might sponsor us?
+  🤖 KREUU [guide]: Amara mentioned this, Chidi. 
+     
+     On Thursday 5 November, Amara said: *"Bola's cousin works at Paystack, she said they might sponsor us"*.
+
+Amara: @KREUU read this and tell us what we must do  [attached: sponsor_proposal.pdf]
+  🤖 KREUU [guide]: This is a sponsorship proposal from TechHub Lagos for KREUU.
+     
+     **Key points:**
+     * TechHub offers ₦500,000 in cloud credits and a demo slot (Page 1), plus 8 weeks of mentorship (Page 2).
+     * Requirement: Show 100 active student users by 31 January 2027 (Page 1).
+     * Contact: Mrs Funmi Ade, partnerships lead (Page 1).
+     
+     **What we must do:**
+     1. **Sign the proposal by 20 December 2026** before it expires (Page 1).
+     2. Gather 100 active student users by 31 January 2027 (Page 1).
+
+Tunde: @KREUU what does this notice say?  [attached: notice.png]
+  🤖 KREUU [guide]: Hey Tunde! Here is what the notice says:
+     
+     **Miva Hackathon Notice:** An update on the final demo schedule and requirements.
+     
+     * Final demo day moved to **12 December at 4:00 PM**
+     * Venue: **Main Hall B** (max 5 minutes per team)
+     * Requirements: Bring slides, a live demo, and a 1-page summary
+     
+     **Action for the group:** Note the new date and venue, and make sure your slides, demo, and 1-page summary are ready for this Friday!
+
+Bola: @KREUU bawo ni? Ki ni ohun pataki ti a gbodo se ni ose yi?
+  🤖 KREUU [guide]: Bawo ni, Bola! 
+     
+     Oṣù yii le pupọ nitori awọn nkan pataki meji ti n bọ:
+     1. **Atẹjade Miva Hackathon (Demo Day):** Wọ́n ti sọ ọ di mimọ pe ọjọ Ẹti yii, **12 Dec ni agogo mẹ́rin irọlẹ (4:00 PM)** ni Main Hall B, pẹlu awọn slides, demo, ati 1-page summary [tọka si akiyesi Tunde].
+     2. **Adehun Sponsorship TechHub:** A ní lati fọwọsi iwe naa ki o to di **20 Dec** lati gba cloud credits ati mentorship, pelu ṣiṣe akitiyan lati ni 100 olumulo ni 31 Jan 2027. 
+     
+     Ẹ jẹ ki a tun sọ̀rọ̀ lori Google Meet loni lati ṣetan fún idanwo (exams) ti n bọ ni ọsẹ yii!
+
+
+Tunde: @KREUU when does the TechHub sponsorship offer expire?
+  🤖 KREUU [guide]: Tunde, the TechHub sponsorship offer expires on **20 December 2026** [source: sponsor_proposal.pdf, Page 1].
+
+--- after the language and reminder fixes ---
+
+Chidi: @KREUU abeg how far, wetin remain for the demo?
+  🤖 KREUU [guide]: Chidi, e ku ise! Wetin remain for the demo na:
+     
+     * **Materials:** Make una ready the **slides, live demo, and 1-page summary** [Miva notice].
+     * **Time limit:** Na only 5 minutes per team for Main Hall B on Friday 12 Dec by 4:00 PM. 
+     * **Team tasks:** Una still need more student testers and to check the Telegram bot, plus mid-semester exams dey this week o!
+
+Amara: @KREUU remind us Thursday at 8pm to rehearse the demo
+  🤖 KREUU [guide]: ⏰ Got it. On Thu 10 Dec at 20:00 I'll remind everyone: Rehearse the demo
+
+Bola: @KREUU traduis en français: we need 100 student users before January
+  🤖 KREUU [guide]: Il nous faut 100 étudiants utilisateurs avant janvier.

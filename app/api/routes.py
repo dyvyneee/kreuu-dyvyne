@@ -1,0 +1,235 @@
+"""HTTP API (FastAPI).
+
+Website (public, no login)       POST /api/v1/waitlist | /partners | /feedback | /setups
+Setup status (connect page)      GET  /api/v1/setups/{id}
+Branded connect page             GET  /connect/{id}       short links: GET /go/{id}/discord | /go/{id}/telegram
+Discord install callback         GET  /api/v1/discord/callback?code=..&guild_id=..&state=<setup_id>
+Personalities                    GET  /api/v1/personas
+Dashboard (Bearer token)         POST /auth/register | /auth/login     GET /me
+                                 GET/PATCH /me/preferences
+                                 POST /assistant/requests              GET /assistant/requests
+Group memory (Bearer token)      GET  /groups/{group_key}/decisions | /action-items
+Telegram webhook                 POST /webhooks/telegram/{secret}
+
+Errors always look like: {"error": "Human-readable message"}.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, Header, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+
+from app.api.pages import connect_page, message_page
+from app.core.ai import personas
+
+from app.core.ai.types import Action
+from app.core.container import Container, get_container
+from app.services.auth import AuthError, public_user
+from app.services.website import FormError
+
+router = APIRouter()
+
+TASKS = {"chat": Action.CHAT, "research": Action.RESEARCH, "brainstorm": Action.BRAINSTORM,
+         "challenge": Action.CHALLENGE, "business_feedback": Action.CHALLENGE, "writing": Action.CHAT,
+         "summarise": Action.SUMMARISE, "other": Action.CHAT}
+
+
+def err(message: str, status: int = 400) -> JSONResponse:
+    return JSONResponse({"error": message}, status_code=status)
+
+
+async def body(request: Request) -> dict[str, Any]:
+    try:
+        data = await request.json()
+    except Exception:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def current_user(authorization: str = Header(default=""), c: Container = Depends(get_container)) -> dict:
+    token = authorization.removeprefix("Bearer ").strip()
+    return c.auth.user_from_token(token)  # raises AuthError -> 401 via handler in main.py
+
+
+# ---------------------------------------------------------------- health
+@router.get("/health")
+def health(c: Container = Depends(get_container)):
+    return {"status": "ok", "ai_provider": c.engine.provider.name,
+            "database": "postgresql" if c.settings.database_url.startswith("postgres") else "sqlite"}
+
+
+# ---------------------------------------------------------------- website
+@router.post("/api/v1/waitlist", status_code=201)
+async def waitlist(request: Request, c: Container = Depends(get_container)):
+    try:
+        return c.website.waitlist(await body(request))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/partners", status_code=201)
+async def partners(request: Request, c: Container = Depends(get_container)):
+    try:
+        return c.website.partner(await body(request))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/feedback", status_code=201)
+async def feedback(request: Request, c: Container = Depends(get_container)):
+    try:
+        return c.website.feedback(await body(request))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/setups", status_code=201)
+async def setups(request: Request, c: Container = Depends(get_container)):
+    try:
+        return c.website.create_setup(await body(request))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.get("/api/v1/setups/{setup_id}")
+def setup_status(setup_id: str, c: Container = Depends(get_container)):
+    try:
+        return c.website.setup_view(setup_id)
+    except FormError as e:
+        return err(str(e), 404)
+
+
+@router.get("/api/v1/personas")
+def list_personas():
+    return {"items": [{"key": p.key, "name": p.name, "emoji": p.emoji, "tagline": p.tagline,
+                       "avatar": f"/static/avatars/{p.key}.png"} for p in personas.PERSONAS.values()]}
+
+
+@router.get("/connect/{setup_id}", response_class=HTMLResponse)
+def connect(setup_id: str, c: Container = Depends(get_container)):
+    try:
+        view = c.website.setup_view(setup_id)
+    except FormError as e:
+        return HTMLResponse(message_page("This link isn't working", str(e), ok=False), status_code=404)
+    return connect_page(view, c.settings.public_base_url.rstrip("/"))
+
+
+@router.get("/go/{setup_id}/{app}")
+def go(setup_id: str, app: str, c: Container = Depends(get_container)):
+    try:
+        view = c.website.setup_view(setup_id)
+    except FormError as e:
+        return HTMLResponse(message_page("This link isn't working", str(e), ok=False), status_code=404)
+    url = view.get(f"{app}_url", "")
+    if not url.startswith("https://discord.com/") and not url.startswith("https://t.me/"):
+        return HTMLResponse(message_page("Not available yet", f"KREUU on {app.title()} isn't switched on yet.",
+                                         ok=False), status_code=404)
+    return RedirectResponse(url, status_code=302)
+
+
+@router.get("/api/v1/discord/callback", response_class=HTMLResponse)
+def discord_callback(state: str = "", guild_id: str = "", code: str = "", error: str = "",
+                     c: Container = Depends(get_container)):
+    # Discord sends ?code=&guild_id=&state= after "Add to server". With DISCORD_CLIENT_SECRET set,
+    # the code is exchanged with Discord to confirm the real server before applying settings.
+    if error:
+        return message_page("KREUU wasn't added", "Discord said: " + error[:120] + ". You can try the link again.",
+                            ok=False)
+    try:
+        c.website.complete_discord_setup(state, guild_id, code)
+    except FormError as e:
+        return message_page("Something went wrong", str(e), ok=False)
+    return RedirectResponse(f"/connect/{state}?connected=1", status_code=303)
+
+
+@router.get("/static/avatars/{name}")
+def avatar(name: str):
+    path = Path(__file__).resolve().parent.parent / "static" / "avatars" / name
+    if not name.endswith(".png") or "/" in name or not path.exists():
+        return err("Not found.", 404)
+    return FileResponse(path, media_type="image/png", headers={"cache-control": "public, max-age=86400"})
+
+
+# ---------------------------------------------------------------- auth + dashboard
+@router.post("/auth/register", status_code=201)
+async def register(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    return c.auth.register(d.get("email", ""), d.get("password", ""), d.get("name", ""))
+
+
+@router.post("/auth/login")
+async def login(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    return c.auth.login(d.get("email", ""), d.get("password", ""))
+
+
+@router.post("/auth/forgot-password", status_code=202)
+async def forgot_password(request: Request):
+    # Always the same answer, so attackers can't learn which emails have accounts.
+    # TODO(backend): send a reset email once the kreuu.org mailbox is set up.
+    return {"ok": True, "message": "If that email has an account, we've sent reset instructions."}
+
+
+@router.get("/me")
+def me(user: dict = Depends(current_user)):
+    return public_user(user)
+
+
+@router.get("/me/preferences")
+def get_prefs(user: dict = Depends(current_user)):
+    return user.get("preferences", {})
+
+
+@router.patch("/me/preferences")
+async def patch_prefs(request: Request, user: dict = Depends(current_user), c: Container = Depends(get_container)):
+    allowed = {"purposes", "primary_purpose", "onboarding_complete", "response_length"}
+    updates = {k: v for k, v in (await body(request)).items() if k in allowed}
+    return c.store.update_preferences(user["id"], updates)
+
+
+@router.post("/assistant/requests", status_code=201)
+async def ask(request: Request, user: dict = Depends(current_user), c: Container = Depends(get_container)):
+    d = await body(request)
+    task = str(d.get("task_type", "chat"))
+    prompt = str(d.get("prompt", "")).strip()
+    if not prompt:
+        return err("Describe what you'd like KREUU to help with.", 422)
+    if len(prompt) > 6000:
+        return err("That's a bit long. Keep it under 6,000 characters.", 422)
+    fields = d.get("fields") or {}
+    if isinstance(fields, dict) and fields:
+        prompt += "\n\nDetails:\n" + "\n".join(f"- {k}: {str(v)[:500]}" for k, v in list(fields.items())[:12])
+    answer = c.engine.ask(prompt, TASKS.get(task, Action.CHAT), user.get("name") or "the user",
+                          persona=str(d.get("persona", "")))
+    rid = c.store.add_assistant_request(user["id"], task, prompt, answer)
+    return {"id": rid, "task_type": task, "response": answer}
+
+
+@router.get("/assistant/requests")
+def my_requests(user: dict = Depends(current_user), c: Container = Depends(get_container)):
+    return {"items": c.store.assistant_requests(user["id"])}
+
+
+@router.get("/groups/{group_key}/decisions")
+def group_decisions(group_key: str, user: dict = Depends(current_user), c: Container = Depends(get_container)):
+    # TODO(backend): check this user is a member/admin of the group before returning.
+    return {"items": [d.__dict__ for d in c.store.decisions(group_key)]}
+
+
+@router.get("/groups/{group_key}/action-items")
+def group_actions(group_key: str, user: dict = Depends(current_user), c: Container = Depends(get_container)):
+    return {"items": [a.__dict__ for a in c.store.action_items(group_key)]}
+
+
+# ---------------------------------------------------------------- Telegram
+@router.post("/webhooks/telegram/{secret}")
+async def telegram_webhook(secret: str, request: Request, c: Container = Depends(get_container)):
+    from app.integrations.telegram.adapter import handle_update
+    if not c.settings.telegram_webhook_secret or secret != c.settings.telegram_webhook_secret:
+        return err("Not found.", 404)
+    handle_update(await body(request), c)
+    return {"ok": True}
+

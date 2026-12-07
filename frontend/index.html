@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KREUU: teams don’t lose messages, they lose decisions</title>
+<meta name="description" content="KREUU is an AI teammate you add to the group chat you already use. It answers in the open, catches people up, and keeps a record of what your group decided.">
+<meta property="og:title" content="KREUU">
+<meta property="og:description" content="Teams don’t lose messages. They lose decisions.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/unbounded@5/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces@5/full.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5/index.css">
+<style>
+:root{
+  --lime:#E2F7B5; --lime-2:#D3F096; --lime-3:#C5EA7C; --leaf:#B8F34A; --card:#F7FCEB; --white:#FFFFFF; --rule:#C6E28E;
+  --ink:#17162F; --muted:#4A5140; --moss:#2F5A1E;
+  --night:#100F2A; --night-2:#1B1A40; --night-3:#26245A; --star:#F3F1FF; --night-muted:#B9B6D9;
+  --cyan:#35C8FF; --violet:#7657FF; --violet-ink:#4F2BC9; --magenta:#D94BFF; --plum:#6A0DAD; --teal-ink:#0A6A60;
+  --ai-grad:linear-gradient(135deg,#35C8FF 0%,#7657FF 52%,#D94BFF 100%);
+  --display:'Unbounded Variable','Unbounded','Trebuchet MS',system-ui,sans-serif;
+  --serif:'Fraunces Variable','Fraunces',Georgia,serif;
+  --sans:'Geist Variable','Geist',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --ease:cubic-bezier(.22,1,.36,1);
+  --wrap:1200px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:#EEFAD6;color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.6}
+img,svg{display:block;max-width:100%}
+a{color:var(--violet-ink);text-underline-offset:3px}
+a:hover{color:var(--ink)}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:2.5px solid var(--violet-ink);outline-offset:3px;border-radius:8px}
+.night :focus-visible{outline-color:var(--leaf)}
+.wrap{max-width:var(--wrap);margin:0 auto;padding:0 28px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;background:var(--ink);color:var(--leaf);padding:10px 14px;border-radius:10px;z-index:100;text-decoration:none}
+.skip:focus{top:12px}
+
+/* Type */
+.display{font-family:var(--display);font-weight:500;letter-spacing:-.035em;line-height:1.02;margin:0}
+h1.display{font-size:clamp(2.4rem,5.6vw,4.9rem)}
+h2.display{font-size:clamp(1.9rem,3.7vw,3.1rem);line-height:1.06}
+h3{font-family:var(--display);font-weight:500;font-size:1.18rem;line-height:1.3;letter-spacing:-.02em;margin:0 0 8px}
+.lede{font-size:clamp(1.1rem,1.6vw,1.3rem);line-height:1.55;color:var(--muted);max-width:56ch;margin:0}
+.night .lede{color:var(--night-muted)}
+p{margin:0 0 14px}
+.muted{color:var(--muted)}
+.night .muted{color:var(--night-muted)}
+.kicker{display:inline-flex;align-items:center;gap:10px;font-family:var(--serif);font-style:italic;font-variation-settings:"SOFT" 100,"WONK" 1;color:var(--violet-ink);font-size:1.15rem;margin:0 0 16px}
+.kicker::before{content:"";width:22px;height:2px;border-radius:2px;background:var(--ai-grad)}
+.night .kicker{color:var(--leaf)}
+.glow-word{background:var(--ai-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:10px;border:0;border-radius:999px;padding:14px 24px;font-weight:600;font-size:.98rem;text-decoration:none;cursor:pointer;transition:transform .3s var(--ease),background .25s,color .25s,box-shadow .3s}
+.btn-primary{background:var(--ink);color:var(--leaf)}
+.btn-primary:hover{color:var(--leaf);transform:translateY(-2px);box-shadow:0 14px 30px -14px rgba(23,22,47,.7)}
+.btn-ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+.btn-ghost:hover{background:var(--ink);color:var(--lime)}
+.btn-lime{background:var(--leaf);color:var(--ink)}
+.btn-lime:hover{color:var(--ink);transform:translateY(-2px);box-shadow:0 0 0 6px rgba(184,243,74,.18)}
+.btn-ghost-night{background:transparent;color:var(--star);box-shadow:inset 0 0 0 1.5px rgba(243,241,255,.6)}
+.btn-ghost-night:hover{background:var(--star);color:var(--night)}
+.btn-small{padding:9px 16px;font-size:.9rem}
+.btn[disabled]{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* Logo */
+.logo-svg{height:40px;width:auto;overflow:visible}
+.logo-link{display:inline-flex;align-items:center;text-decoration:none;color:var(--ink)}
+
+/* Header */
+.site-head{position:sticky;top:0;z-index:50;background:rgba(244,251,232,.78);backdrop-filter:saturate(1.3) blur(14px);-webkit-backdrop-filter:saturate(1.3) blur(14px);border-bottom:1px solid transparent;transition:border-color .3s,background .3s}
+.site-head.scrolled{border-bottom-color:var(--rule)}
+.head-row{display:flex;align-items:center;justify-content:space-between;height:72px;gap:20px}
+.nav{display:flex;align-items:center;gap:2px}
+.nav a{position:relative;text-decoration:none;color:var(--ink);font-weight:500;font-size:.95rem;padding:8px 12px;border-radius:999px;transition:background .2s}
+.nav a:hover{background:var(--lime-2)}
+.nav a[aria-current="page"]::after{content:"";position:absolute;left:12px;right:12px;bottom:3px;height:2px;border-radius:2px;background:var(--ai-grad)}
+.head-actions{display:flex;gap:8px;align-items:center}
+.head-actions .signin{text-decoration:none;color:var(--ink);font-weight:500;padding:8px 12px;border-radius:999px}
+.head-actions .signin:hover{background:var(--lime-2)}
+.menu-btn{display:none;background:none;border:0;padding:10px;cursor:pointer;border-radius:10px}
+.menu-btn span{display:block;width:22px;height:2px;background:var(--ink);margin:4px 0;transition:transform .3s var(--ease),opacity .2s}
+.menu-btn[aria-expanded="true"] span:nth-child(1){transform:translateY(6px) rotate(45deg)}
+.menu-btn[aria-expanded="true"] span:nth-child(2){opacity:0}
+.menu-btn[aria-expanded="true"] span:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
+.mobile-panel{display:none}
+@media (max-width:1040px){
+  .menu-btn{display:block}
+  .nav,.head-actions{display:none}
+  .site-head.open .mobile-panel{display:block;position:absolute;left:0;right:0;top:72px;background:#F4FBE8;border-bottom:1px solid var(--rule);padding:8px 20px 20px}
+  .mobile-panel a{display:block;padding:12px 8px;text-decoration:none;color:var(--ink);font-weight:500;border-bottom:1px solid var(--lime-2)}
+  .mobile-panel .btn{display:inline-flex;margin-top:14px;border:0}
+}
+
+/* Pages */
+.page{display:none}
+.page.active{display:block;animation:pageIn .7s var(--ease)}
+@keyframes pageIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+section{padding:104px 0;position:relative}
+.sec-head{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px;align-items:end;margin-bottom:56px}
+@media (max-width:860px){.sec-head{grid-template-columns:1fr;gap:16px}section{padding:76px 0}}
+
+/* Galaxy surfaces */
+.night{background:var(--night);color:var(--star);position:relative;overflow:hidden;isolation:isolate}
+.night::before{content:"";position:absolute;inset:0;z-index:-2;background:
+  radial-gradient(60% 55% at 18% 20%,rgba(118,87,255,.34),transparent 70%),
+  radial-gradient(45% 45% at 85% 30%,rgba(217,75,255,.20),transparent 70%),
+  radial-gradient(55% 50% at 70% 95%,rgba(53,200,255,.18),transparent 70%),
+  radial-gradient(40% 40% at 10% 100%,rgba(184,243,74,.10),transparent 70%)}
+.stars{position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:
+  radial-gradient(1.2px 1.2px at 12% 18%,#fff 60%,transparent),radial-gradient(1px 1px at 28% 72%,#fff 60%,transparent),
+  radial-gradient(1.4px 1.4px at 44% 34%,#E9E3FF 60%,transparent),radial-gradient(1px 1px at 61% 12%,#fff 60%,transparent),
+  radial-gradient(1.6px 1.6px at 77% 58%,#D7F5FF 60%,transparent),radial-gradient(1px 1px at 89% 22%,#fff 60%,transparent),
+  radial-gradient(1.1px 1.1px at 6% 88%,#fff 60%,transparent),radial-gradient(1px 1px at 52% 91%,#F3E6FF 60%,transparent),
+  radial-gradient(1.3px 1.3px at 35% 8%,#fff 60%,transparent),radial-gradient(1px 1px at 95% 80%,#fff 60%,transparent);
+  background-size:420px 420px;opacity:.75}
+.stars.far{background-size:260px 260px;opacity:.35;transform:rotate(11deg) scale(1.2)}
+.spark{position:absolute;width:14px;height:14px;pointer-events:none}
+.spark::before,.spark::after{content:"";position:absolute;left:50%;top:50%;background:currentColor;border-radius:2px;transform:translate(-50%,-50%)}
+.spark::before{width:2px;height:100%}.spark::after{width:100%;height:2px}
+.twinkle{animation:twinkle 4.5s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.glow,.pd-wipe::after{animation:none}}
+@keyframes twinkle{0%,100%{opacity:.25;transform:scale(.7)}50%{opacity:1;transform:scale(1)}}
+
+/* Interactive starfield */
+.starfield{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;display:block}
+.pd-sky .starfield,.pd-wipe .starfield{z-index:0}
+/* Soft glowing page gradients (light, on brand) */
+.page[data-page="home"]{background:linear-gradient(180deg,#EEFAD6 0%,#E8F7FC 24%,#F1EDFF 46%,#E7F8EF 64%,#FCF0FA 82%,#EEFAD6 100%)}
+.page[data-page="why"]{background:linear-gradient(180deg,#F1EDFF 0%,#EEFAD6 55%,#E8F7FC 100%)}
+.page[data-page="platform"]{background:linear-gradient(180deg,#E8F7FC 0%,#E7F8EF 55%,#F1EDFF 100%)}
+.page[data-page="insights"],.page[data-page="article"]{background:linear-gradient(180deg,#FCF0FA 0%,#F1EDFF 50%,#EEFAD6 100%)}
+.page[data-page="about"]{background:linear-gradient(180deg,#EEFAD6 0%,#E8F7FC 45%,#FCF0FA 100%)}
+.page[data-page="get-started"],.page[data-page="sign-in"]{background:linear-gradient(180deg,#E7F8EF 0%,#F1EDFF 100%)}
+.page[data-page="demo"]{background:linear-gradient(180deg,#F1EDFF 0%,#E8F7FC 60%,#EEFAD6 100%)}
+.glow{position:absolute;border-radius:50%;pointer-events:none;z-index:-1;filter:blur(30px);opacity:.75;animation:floaty 18s ease-in-out infinite alternate}
+.glow.lime{background:radial-gradient(circle,rgba(184,243,74,.55),transparent 65%)}
+.glow.sky{background:radial-gradient(circle,rgba(53,200,255,.30),transparent 65%)}
+.glow.violet{background:radial-gradient(circle,rgba(118,87,255,.26),transparent 65%)}
+.glow.pink{background:radial-gradient(circle,rgba(217,75,255,.20),transparent 65%)}
+.glow.mint{background:radial-gradient(circle,rgba(0,205,184,.24),transparent 65%)}
+@keyframes floaty{from{transform:translate(0,0) scale(1)}to{transform:translate(40px,-30px) scale(1.12)}}
+/* Reviews */
+.reviews{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.review-card{position:relative;border-radius:30px;padding:34px;background:rgba(255,255,255,.62);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 30px 60px -40px rgba(23,22,47,.45),inset 0 0 0 1px rgba(255,255,255,.8);overflow:hidden}
+.review-card.dark{background:var(--night);color:var(--star);box-shadow:0 30px 60px -36px rgba(16,15,42,.8)}
+.review-card .about-line{font-size:.85rem;font-weight:650;color:var(--violet-ink);margin:0 0 14px}
+.review-card.dark .about-line{color:var(--leaf)}
+.review-card blockquote{margin:0;font-family:var(--serif);font-variation-settings:"SOFT" 100;font-size:clamp(1.2rem,1.8vw,1.45rem);line-height:1.45}
+.review-card .by{display:flex;align-items:center;gap:12px;margin-top:24px;font-size:.9rem}
+.review-card .by .av{width:40px;height:40px}
+.review-card .by small{display:block;color:var(--muted);font-size:.8rem}
+.review-card.dark .by small{color:var(--night-muted)}
+.review-slot{grid-column:1/-1;border:1.5px dashed rgba(79,43,201,.35);border-radius:24px;padding:20px 24px;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;color:var(--muted)}
+@media (max-width:860px){.reviews{grid-template-columns:1fr}}
+/* Organic shapes on lime */
+.blob{position:absolute;border-radius:50%;filter:blur(2px);pointer-events:none;z-index:-1}
+.on-lime{position:relative;isolation:isolate;overflow:hidden}
+html,body{overflow-x:clip}
+
+/* ===== HERO (Henry's pendulum) ===== */
+.pd{--pd-font:'Unbounded Variable','Unbounded',system-ui,sans-serif;--pd-track:-.02em;position:relative;display:block;overflow:hidden;isolation:isolate;height:calc(100vh - 72px);height:calc(100svh - 72px);min-height:520px;background:var(--pd-bg,#100F2A);color:var(--pd-paper,#F3F1FF);padding:0}
+.pd-sky{position:absolute;inset:0;z-index:0}
+.pd-sky::before{content:"";position:absolute;inset:0;background:
+  radial-gradient(50% 45% at 25% 35%,rgba(118,87,255,.42),transparent 70%),
+  radial-gradient(40% 40% at 80% 25%,rgba(217,75,255,.25),transparent 70%),
+  radial-gradient(60% 50% at 60% 100%,rgba(53,200,255,.22),transparent 70%),
+  radial-gradient(48% 40% at 94% 122%,#2C1F75 0 44%,rgba(217,75,255,.45) 46%,rgba(118,87,255,.18) 49%,transparent 56%)}
+.pd-glow{position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(120% 80% at 50% 50%,rgba(255,255,255,.10),rgba(255,255,255,0) 55%,rgba(0,0,0,.18) 100%)}
+.pd-wipe{position:absolute;inset:0;z-index:1;overflow:hidden;background:
+  radial-gradient(150% 72% at 50% 138%,#1E7A4C 0%,#0F4F33 31%,rgba(110,231,183,.55) 33.2%,rgba(53,200,255,.28) 35%,rgba(53,200,255,0) 42%),
+  radial-gradient(50% 38% at 18% 18%,rgba(184,243,74,.16),transparent 70%),
+  radial-gradient(42% 32% at 86% 28%,rgba(0,205,184,.16),transparent 70%),
+  linear-gradient(180deg,#020F0B 0%,#05261B 100%)}
+.pd-wipe::after{content:"";position:absolute;inset:-20%;background:
+  radial-gradient(30% 18% at 30% 40%,rgba(110,231,183,.10),transparent 70%),
+  radial-gradient(26% 16% at 70% 30%,rgba(184,243,74,.08),transparent 70%);animation:aurora 14s ease-in-out infinite alternate}
+@keyframes aurora{from{transform:translate(-4%,2%) rotate(-2deg)}to{transform:translate(4%,-3%) rotate(2deg)}}
+.pd-q span{text-shadow:0 0 34px rgba(110,231,183,.45)}
+.pd-lines{position:absolute;inset:0;z-index:2}
+.pd-line{position:absolute;inset:0;margin:0;display:grid;place-items:center;text-align:center;padding:0 6% 12vh;font-family:var(--pd-font);font-weight:600;line-height:.98;letter-spacing:var(--pd-track);text-transform:uppercase;font-size:calc(clamp(44px,9.2vw,160px)*var(--pd-shrink,1));will-change:clip-path}
+.pd-line>span{display:block;max-width:12ch}
+.pd-q{color:var(--pd-qink)}.pd-a{color:var(--pd-paper)}
+.pd-a span{text-shadow:0 0 40px rgba(118,87,255,.55)}
+.pd:not(.pd-on) .pd-a{visibility:hidden}
+.pd-hit{position:absolute;inset:22% 8% 34%;z-index:3}
+.pd-cord{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;overflow:visible}
+.pd-cord line{stroke:var(--pd-cord);stroke-width:2.4;stroke-linecap:round}.pd-cord circle{fill:var(--pd-cord)}
+.pd-gl{position:absolute;inset:0;width:100%;height:100%;z-index:5;display:block;pointer-events:none}
+.pd-grab{position:absolute;left:0;top:0;z-index:6;width:1px;height:1px;border-radius:30%;cursor:grab;touch-action:none}
+.pd-grab:active{cursor:grabbing}
+.pd-shadow{position:absolute;left:0;top:0;z-index:2;width:1px;height:1px;pointer-events:none;border-radius:30%;background:rgba(10,0,40,.45);filter:blur(22px)}
+.pd.pd-still .pd-q{display:none}.pd.pd-still .pd-a{visibility:visible;clip-path:none}
+.pd-static{display:none}
+.pd.pd-still .pd-hint{display:none}
+.pd.pd-still .pd-static{display:flex;position:absolute;left:50%;top:0;transform:translateX(-50%);z-index:3;flex-direction:column;align-items:center;pointer-events:none}
+.pd-static .cord{width:2.4px;height:clamp(40px,12vh,120px);background:#B8F34A;border-radius:2px}
+.pd-static .bot{width:clamp(70px,9vw,110px);height:clamp(70px,9vw,110px);border-radius:30%;background:var(--ai-grad);display:grid;place-items:center;box-shadow:0 20px 50px -10px rgba(118,87,255,.7);animation:sway 4s ease-in-out infinite;transform-origin:50% -120px}
+.pd-static .bot svg{width:66%;height:66%}
+.pd-static .q{margin-top:22px;font-family:var(--display);font-style:italic;color:#B8F34A;font-size:clamp(1.1rem,2vw,1.5rem)}
+@keyframes sway{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg)}}
+.pd.pd-still .pd-line{padding-top:22vh}
+.pd.pd-still .pd-wipe{clip-path:polygon(50% 0,100% 0,100% 100%,50% 100%)}
+.pd-foot{position:absolute;inset:auto 0 0;z-index:6;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;padding:0 20px clamp(22px,5vh,46px);text-align:center}
+.pd-pill{padding:8px 16px;border-radius:999px;background:rgba(16,15,42,.82);color:#fff;font-size:14px;font-weight:600;text-decoration:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.pd-pill.lime{background:var(--leaf);color:var(--ink)}
+.pd-pill:hover{color:#fff}.pd-pill.lime:hover{color:var(--ink)}
+.pd-hint{position:absolute;right:clamp(16px,4vw,48px);top:clamp(16px,3vw,28px);z-index:6;font-size:.82rem;color:var(--night-muted);display:flex;gap:8px;align-items:center}
+@media (max-width:700px){.pd-line{font-size:calc(clamp(36px,11.5vw,70px)*var(--pd-shrink,1));padding-bottom:20vh}.pd-hint{display:none}}
+
+/* ===== Decision stage ===== */
+.stage{position:relative;margin-top:8px;display:grid;grid-template-columns:minmax(0,1.15fr) 120px minmax(0,1fr);align-items:center}
+.thread{background:var(--white);border-radius:28px 28px 28px 8px;padding:22px 22px 18px;box-shadow:0 40px 70px -46px rgba(23,22,47,.55),0 0 0 1px rgba(23,22,47,.06)}
+.thread-head{display:flex;justify-content:space-between;align-items:center;font-size:.88rem;color:var(--muted);padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid #EDF3E0}
+.thread-head b{color:var(--ink);font-weight:600}
+.platform-tag{display:inline-flex;align-items:center;gap:6px;font-size:.8rem;background:#EEF0FF;color:var(--violet-ink);border-radius:999px;padding:3px 10px;font-weight:600}
+.bubble{display:grid;grid-template-columns:30px 1fr;gap:10px;margin:0 0 12px;opacity:0;transform:translateY(10px)}
+.bubble.in{opacity:1;transform:none;transition:opacity .55s var(--ease),transform .55s var(--ease)}
+.av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-size:.76rem;font-weight:700;color:var(--ink);flex:none}
+.av.ai{background:var(--ai-grad);color:#fff;box-shadow:0 0 0 3px rgba(118,87,255,.16)}
+.av.ai svg{width:70%;height:70%}
+.bubble .who{font-size:.8rem;font-weight:600;margin-bottom:2px}
+.bubble .txt{background:#F3F6EC;border-radius:4px 16px 16px 16px;padding:9px 13px;font-size:.95rem;line-height:1.45}
+.bubble.is-ai .txt{background:#EEEAFF}
+.bubble .txt mark{background:#E2F7B5;color:var(--ink);border-radius:4px;padding:0 3px;box-shadow:inset 0 -2px 0 var(--leaf)}
+.ai-badge{display:inline-block;font-size:.68rem;font-weight:700;color:#fff;background:var(--ai-grad);border-radius:6px;padding:1px 6px;vertical-align:1px;margin-left:4px}
+.vine{width:120px;height:100%;min-height:300px;overflow:visible}
+.vine path{fill:none;stroke:url(#vineGrad);stroke-width:2.4;stroke-linecap:round}
+.vine .leaf{fill:var(--moss);stroke:none;opacity:.7}
+.ledger{position:relative;border-radius:28px 8px 28px 28px;padding:26px;min-height:310px;overflow:hidden}
+.ledger h3{color:var(--star);font-size:1.3rem;margin-bottom:4px}
+.ledger .sub{font-size:.85rem;color:var(--night-muted);margin-bottom:18px}
+.decision{display:grid;grid-template-columns:22px 1fr;gap:10px;padding:12px 0;border-top:1px solid rgba(243,241,255,.12);opacity:0;transform:translateX(-18px)}
+.decision.in{opacity:1;transform:none;transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.decision .dot{width:14px;height:14px;border-radius:50%;background:var(--leaf);margin-top:5px;box-shadow:0 0 14px 2px rgba(184,243,74,.55)}
+.decision.old .dot{background:transparent;box-shadow:inset 0 0 0 2px #8D8AB4}
+.decision .what{font-weight:600}
+.decision.old .what{text-decoration:line-through;text-decoration-color:#8D8AB4;color:#A8A5CC;font-weight:500}
+.decision .meta{font-size:.8rem;color:var(--night-muted)}
+.decision .meta b{color:var(--leaf);font-weight:600}
+.demo-note{font-size:.82rem;color:var(--muted);margin-top:16px}
+@media (max-width:900px){.stage{grid-template-columns:1fr}.vine{width:100%;height:80px;min-height:0}.vine .h{display:none}}
+@media (min-width:901px){.vine .v{display:none}}
+
+/* ===== Compare ===== */
+.compare{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:64px;align-items:start}
+.cmp-table{width:100%;border-collapse:separate;border-spacing:0;font-size:.97rem}
+.cmp-table th,.cmp-table td{text-align:left;padding:18px 16px;border-bottom:1px solid var(--rule);vertical-align:top}
+.cmp-table thead th{font-size:.82rem;font-weight:600;color:var(--muted);padding-top:0}
+.cmp-table tbody th{font-weight:650;white-space:nowrap}
+.cmp-table tr.us th,.cmp-table tr.us td{background:var(--night);color:var(--star);border-bottom:0}
+.cmp-table tr.us th{border-radius:18px 0 0 18px}.cmp-table tr.us td:last-child{border-radius:0 18px 18px 0}
+.cmp-table tr.us td .muted{color:var(--night-muted)}
+.cmp-table sup a{color:inherit}
+.travel{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;font-size:.88rem;font-weight:600;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule)}
+.chip .d{width:8px;height:8px;border-radius:50%;background:#9AA38A}
+.chip.live{background:var(--ink);color:var(--leaf);box-shadow:none}
+.chip.live .d{background:var(--leaf);box-shadow:0 0 10px var(--leaf)}
+@media (max-width:900px){.compare{grid-template-columns:1fr;gap:36px}.cmp-table tbody th{white-space:normal}}
+
+/* ===== Constellation ===== */
+.const-wrap{display:grid;grid-template-columns:minmax(0,6fr) minmax(0,6fr);gap:56px;align-items:center}
+.const-svg{width:100%;height:auto;overflow:visible}
+.const-svg .ln{stroke:rgba(243,241,255,.35);stroke-width:1.2;fill:none;stroke-dasharray:var(--len,400);stroke-dashoffset:var(--len,400);transition:stroke-dashoffset 1.8s var(--ease)}
+.const-svg.in .ln{stroke-dashoffset:0}
+.const-svg .st{fill:#fff}
+.const-svg .kreuu-st{fill:url(#aiGradC)}
+.const-svg text{font-family:var(--sans);font-size:13px;fill:var(--night-muted)}
+.const-svg .lbl-strong{fill:var(--star);font-weight:600}
+.powers{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.powers li{display:grid;grid-template-columns:28px 1fr;gap:14px;padding:16px 0;border-top:1px solid rgba(243,241,255,.12)}
+.powers li:last-child{border-bottom:1px solid rgba(243,241,255,.12)}
+.powers .ic{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(184,243,74,.14);color:var(--leaf);margin-top:2px}
+.powers h3{color:var(--star);font-size:1.2rem;margin:0 0 2px}
+.powers p{margin:0;color:var(--night-muted)}
+@media (max-width:900px){.const-wrap{grid-template-columns:1fr}}
+
+/* ===== How ===== */
+.how{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:64px;align-items:start}
+.how ol{list-style:none;margin:0;padding:0;counter-reset:s}
+.how li{counter-increment:s;display:grid;grid-template-columns:60px 1fr;gap:18px;padding:22px 0;border-top:1px solid var(--rule)}
+.how li:last-child{border-bottom:1px solid var(--rule)}
+.how li::before{content:counter(s);font-family:var(--display);font-size:1.6rem;line-height:1;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--rule)}
+.how li:nth-child(3)::before{background:var(--ink);color:var(--leaf);box-shadow:none}
+.how li p{margin:0;color:var(--muted)}
+@media (max-width:860px){.how{grid-template-columns:1fr;gap:32px}}
+
+/* ===== Privacy ===== */
+.walls{display:grid;grid-template-columns:1fr 46px 1fr}
+.room{background:var(--card);border-radius:24px;padding:24px;box-shadow:inset 0 0 0 1px var(--rule)}
+.room h3{font-size:1.15rem}
+.room ul{margin:0;padding-left:18px;color:var(--muted);font-size:.95rem}
+.wall{width:3px;margin:0 auto;border-radius:3px;background:repeating-linear-gradient(180deg,var(--violet) 0 10px,transparent 10px 18px)}
+.ask{grid-column:1/-1;margin-top:18px;background:var(--night);color:var(--star);border-radius:18px;padding:16px 18px;font-size:.95rem}
+.ask b{color:var(--leaf)}
+.privacy-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center}
+@media (max-width:860px){.privacy-grid{grid-template-columns:1fr}}
+@media (max-width:640px){.walls{grid-template-columns:1fr}.wall{width:100%;height:3px;margin:16px 0;background:repeating-linear-gradient(90deg,var(--violet) 0 10px,transparent 10px 18px)}}
+
+/* ===== Use cases ===== */
+.uses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px 64px}
+.use .scene{border-left:3px solid var(--moss);padding:4px 0 4px 18px;margin:16px 0 0;font-size:.96rem}
+.use .scene p{margin:0 0 6px}
+.use .scene .k{color:var(--violet-ink);font-weight:650}
+@media (max-width:860px){.uses{grid-template-columns:1fr;gap:44px}}
+
+/* ===== CTA ===== */
+.cta-band{border-radius:40px;padding:84px 56px;position:relative;overflow:hidden}
+.cta-band h2{max-width:15ch}
+.cta-band p{max-width:52ch;margin-top:18px}
+.cta-orbit{position:absolute;right:-80px;top:50%;transform:translateY(-50%);width:520px;opacity:.9;pointer-events:none}
+@media (max-width:760px){.cta-band{padding:56px 26px;border-radius:28px}.cta-orbit{opacity:.35}}
+
+/* ===== Generic page header ===== */
+.page-head{padding:80px 0 44px}
+.page-head h1{max-width:17ch}
+.page-head .lede{margin-top:22px}
+
+/* Why */
+.essay{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,8fr);gap:56px;padding:44px 0;border-top:1px solid var(--rule)}
+.essay h2{font-family:var(--display);font-weight:500;font-size:1.3rem;line-height:1.2;margin:0;letter-spacing:-.01em}
+.essay .body{font-size:1.1rem;max-width:64ch}
+.essay .body p{color:#2A2C22}
+.pullquote{font-family:var(--serif);font-style:italic;font-variation-settings:"SOFT" 100,"WONK" 1;font-size:clamp(1.7rem,3.2vw,2.6rem);line-height:1.18;max-width:24ch;margin:0;padding:64px 0}
+@media (max-width:860px){.essay{grid-template-columns:1fr;gap:12px}}
+
+/* Platform */
+.layer{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:56px;padding:56px 0;border-top:1px solid var(--rule);align-items:start}
+.layer ul{margin:12px 0 0;padding-left:18px;color:var(--muted)}
+.layer li{margin-bottom:6px}
+.int-table{width:100%;border-collapse:collapse;font-size:.95rem;margin-top:8px}
+.int-table th,.int-table td{text-align:left;padding:12px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+.int-table th{font-weight:600;font-size:.85rem;color:var(--muted)}
+.status{display:inline-block;font-size:.74rem;font-weight:650;border-radius:999px;padding:2px 10px}
+.status.now{background:var(--ink);color:var(--leaf)}
+.status.next{background:#EEEAFF;color:var(--violet-ink)}
+.status.later{background:var(--card);color:var(--muted);box-shadow:inset 0 0 0 1px var(--rule)}
+@media (max-width:860px){.layer{grid-template-columns:1fr;gap:20px}}
+
+/* Insights */
+.featured{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:48px;align-items:center;text-decoration:none;color:inherit;padding:28px;margin:0 -28px;border-radius:32px;transition:background .3s}
+.featured:hover{background:var(--card);color:inherit}
+.featured .art{aspect-ratio:4/3;border-radius:26px;overflow:hidden}
+.featured h2{font-family:var(--display);font-variation-settings:"SOFT" 100;font-weight:460;font-size:clamp(1.9rem,3.4vw,2.9rem);line-height:1.06;letter-spacing:-.02em;margin:10px 0 14px}
+.cat{display:inline-block;font-size:.8rem;font-weight:600;color:var(--moss);background:var(--lime-2);border-radius:999px;padding:3px 11px}
+.byline{font-size:.88rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:6px}
+.coming{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:56px}
+.coming .slot{border:1.5px dashed var(--rule);border-radius:24px;padding:24px;color:var(--muted)}
+.coming .slot h3{color:var(--muted)}
+@media (max-width:860px){.featured{grid-template-columns:1fr;gap:24px}.coming{grid-template-columns:1fr}}
+
+/* Article */
+.progress{position:fixed;left:0;top:0;height:3px;background:var(--ai-grad);width:0;z-index:60}
+.article-head{max-width:880px;padding:64px 0 32px}
+.article-head h1{font-size:clamp(2.4rem,5.6vw,4.6rem);line-height:1.02}
+.article-head .standfirst{font-family:var(--serif);font-variation-settings:"SOFT" 100;font-size:1.35rem;line-height:1.45;color:var(--muted);margin-top:24px;max-width:46ch}
+.article-art{border-radius:34px;overflow:hidden;margin:16px 0 56px}
+.prose{max-width:680px;margin:0 auto;font-family:var(--serif);font-variation-settings:"SOFT" 50;font-size:1.18rem;line-height:1.75;color:#22241B}
+.prose h2{font-family:var(--display);font-weight:500;letter-spacing:-.02em;font-size:1.65rem;line-height:1.25;margin:48px 0 14px;color:var(--ink)}
+.prose p{margin:0 0 22px}
+.prose blockquote{margin:36px 0;padding:0 0 0 22px;border-left:3px solid var(--violet);font-style:italic;font-size:1.4rem;line-height:1.45;color:var(--ink)}
+.prose .sources{font-family:var(--sans);font-size:.92rem;line-height:1.6;border-top:1px solid var(--rule);margin-top:48px;padding-top:24px}
+.prose .sources h2{font-family:var(--sans);font-size:1rem;margin:0 0 10px}
+.prose .sources ol{padding-left:20px;margin:0}
+.prose .sources li{margin-bottom:8px}
+sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:650;padding:0 2px}
+.related{max-width:680px;margin:64px auto 0;padding-top:28px;border-top:1px solid var(--rule)}
+
+/* About */
+.team-lead-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:8px}
+.person{background:var(--card);border-radius:24px;padding:22px;box-shadow:inset 0 0 0 1px var(--rule);position:relative;overflow:hidden}
+.person .role{font-size:.85rem;color:var(--muted);margin:0}
+.person .name{font-family:var(--display);font-size:1.25rem;font-weight:500;letter-spacing:-.02em;margin:4px 0 0;line-height:1.15}
+.person.lead{background:var(--night);color:var(--star);box-shadow:none;grid-column:span 3;display:flex;justify-content:space-between;align-items:end;gap:20px;padding:30px}
+.person.lead .role{color:var(--night-muted)}
+.person.lead .name{font-size:2rem}
+.crew{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:20px}
+.crew-card{border-radius:24px;padding:24px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule)}
+.crew-card h3{font-size:1.2rem}
+.names{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.names li{font-size:.9rem;font-weight:600;padding:6px 12px;border-radius:999px;background:var(--lime)}
+@media (max-width:860px){.team-lead-grid,.crew{grid-template-columns:1fr}.person.lead{grid-column:auto;flex-direction:column;align-items:start}}
+
+/* Forms */
+.form-shell{max-width:760px;margin:0 auto;padding:56px 0 104px}
+.field{display:grid;gap:8px;margin-bottom:20px}
+.field label,.field .lab{font-weight:600;font-size:.95rem}
+.input{width:100%;background:var(--white);border:1.5px solid var(--rule);border-radius:14px;padding:14px 16px;font-size:1rem;transition:border-color .2s,box-shadow .2s}
+.input:focus{outline:none;border-color:var(--violet-ink);box-shadow:0 0 0 4px rgba(118,87,255,.18)}
+.input[aria-invalid="true"]{border-color:#B3261E;box-shadow:0 0 0 4px #FBE4E2}
+.error{color:#A1231B;font-size:.88rem;min-height:1.2em}
+.note{background:var(--card);border-radius:14px;padding:12px 16px;font-size:.92rem;margin-bottom:24px;box-shadow:inset 0 0 0 1px var(--rule)}
+.ob-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px;font-size:.9rem;color:var(--muted)}
+.ob-bar{height:6px;background:var(--lime-2);border-radius:6px;overflow:hidden;margin-bottom:44px}
+.ob-bar span{display:block;height:100%;background:var(--ai-grad);width:0;transition:width .6s var(--ease)}
+.ob-step{animation:stepIn .5s var(--ease)}
+.ob-step.back{animation:stepBack .5s var(--ease)}
+@keyframes stepIn{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:none}}
+@keyframes stepBack{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+.ob-step h1{font-size:clamp(2rem,4.4vw,3.2rem);line-height:1.05}
+.ob-step .lede{margin:16px 0 32px}
+.ob-sub{font-weight:650;margin:28px 0 12px;font-size:1rem}
+.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.options.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.opt{position:relative;display:flex;gap:12px;align-items:flex-start;background:var(--white);border:1.5px solid var(--rule);border-radius:18px;padding:16px 18px;cursor:pointer;transition:border-color .2s,background .2s,transform .25s var(--ease)}
+.opt:hover{border-color:#9FC75A}
+.opt input{position:absolute;opacity:0;pointer-events:none}
+.opt .tick{flex:none;width:22px;height:22px;border-radius:7px;border:1.5px solid #9AA38A;display:grid;place-items:center;margin-top:1px;transition:background .2s,border-color .2s}
+.opt.radio .tick{border-radius:50%}
+.opt .tick svg{opacity:0;transform:scale(.6);transition:opacity .2s,transform .25s var(--ease)}
+.opt:has(input:checked){border-color:var(--ink);background:var(--card);box-shadow:0 0 0 3px rgba(23,22,47,.06)}
+.opt:has(input:checked) .tick{background:var(--ink);border-color:var(--ink)}
+.opt:has(input:checked) .tick svg{opacity:1;transform:none}
+.opt:has(input:focus-visible){outline:2.5px solid var(--violet-ink);outline-offset:3px}
+.opt.off{opacity:.62;cursor:not-allowed;background:transparent}
+.opt .t{font-weight:600;display:block}
+.opt .d{font-size:.86rem;color:var(--muted);display:block}
+.opt .status{margin-top:6px}
+.ob-nav{display:flex;justify-content:space-between;align-items:center;margin-top:36px;gap:12px}
+.review .row{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:16px;align-items:center;border-bottom:1px solid var(--rule);padding:14px 0}
+.review dl{margin:0}
+.review dt{font-weight:600;grid-column:1;grid-row:1}
+.review dd{margin:2px 0 0;color:var(--muted);grid-column:1;grid-row:2}
+.review .edit{grid-column:2;grid-row:1/3;background:none;border:0;color:var(--violet-ink);font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:8px}
+.linkbox{display:flex;gap:10px;align-items:center;background:var(--night);color:var(--star);border-radius:18px;padding:14px 14px 14px 18px;margin:8px 0 6px;flex-wrap:wrap}
+.linkbox code{font-family:var(--sans);font-size:1rem;color:var(--leaf);flex:1;min-width:220px;overflow-wrap:anywhere}
+.linkbox button{background:rgba(243,241,255,.12);color:var(--star);border:0;border-radius:10px;padding:8px 12px;cursor:pointer;font-weight:600}
+.portal{width:140px;height:140px;margin-bottom:22px}
+.portal .ring{fill:none;stroke:url(#portalGrad);stroke-width:3;stroke-dasharray:420;stroke-dashoffset:420;animation:draw 1.4s var(--ease) forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+.portal .core{transform-origin:70px 70px;animation:corePop .8s .9s var(--ease) both}
+@keyframes corePop{from{transform:scale(0)}to{transform:scale(1)}}
+@media (max-width:640px){.options,.options.three{grid-template-columns:1fr}}
+
+/* Footer */
+.site-foot{background:var(--night);color:var(--star);padding:72px 0 40px;position:relative;overflow:hidden;isolation:isolate}
+.foot-grid{display:grid;grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr));gap:32px}
+.foot-grid h4{font-size:.9rem;margin:0 0 10px;color:var(--leaf)}
+.foot-grid ul{list-style:none;margin:0;padding:0}
+.foot-grid li{margin-bottom:6px}
+.foot-grid a{color:var(--night-muted);text-decoration:none}
+.foot-grid a:hover{color:var(--star);text-decoration:underline}
+.foot-note{font-size:.85rem;color:var(--night-muted);margin-top:40px;padding-top:20px;border-top:1px solid rgba(243,241,255,.12)}
+@media (max-width:760px){.foot-grid{grid-template-columns:1fr 1fr}}
+
+
+/* ===== Hero doors ===== */
+.doors{position:absolute;inset:auto 0 clamp(78px,12vh,120px);z-index:7;display:flex;justify-content:space-between;padding:0 clamp(16px,4vw,56px);pointer-events:none}
+.door{pointer-events:auto;display:flex;flex-direction:column;gap:6px;max-width:300px;text-decoration:none;padding:18px 22px;border-radius:24px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);transition:transform .4s var(--ease),box-shadow .4s}
+.door b{font-family:var(--display);font-weight:500;font-size:clamp(1rem,1.6vw,1.25rem);letter-spacing:-.02em;line-height:1.2}
+.door span{font-size:.9rem;opacity:.85}
+.door.sky{background:rgba(27,26,64,.55);color:#F3F1FF;box-shadow:inset 0 0 0 1px rgba(201,191,255,.35),0 0 40px -10px rgba(118,87,255,.6)}
+.door.earth{background:rgba(4,38,28,.6);color:#E7FBD3;box-shadow:inset 0 0 0 1px rgba(155,232,192,.4),0 0 40px -10px rgba(110,231,183,.55);text-align:right;align-items:flex-end}
+.door:hover{transform:translateY(-4px)}
+.door.sky:hover{color:#fff;box-shadow:inset 0 0 0 1px rgba(201,191,255,.7),0 0 60px -6px rgba(118,87,255,.8)}
+.door.earth:hover{color:#fff;box-shadow:inset 0 0 0 1px rgba(155,232,192,.8),0 0 60px -6px rgba(110,231,183,.8)}
+.door .go{display:inline-flex;align-items:center;gap:8px;margin-top:6px;font-weight:650;font-size:.86rem;padding:7px 14px;border-radius:999px;width:max-content}
+.door.sky .go{background:var(--ai-grad);color:#fff}
+.door.earth .go{background:#9BE8C0;color:#04261C}
+@media (max-width:700px){.doors{inset:auto 0 18px;flex-direction:column;gap:10px;padding:0 16px}.door{max-width:none;padding:14px 18px}.door.earth{text-align:left;align-items:flex-start}.pd-foot{display:none}}
+
+/* ===== Just the point (white luxury) ===== */
+.page[data-page="quick"]{background:#FFFFFF}
+.q-wrap{max-width:980px;margin:0 auto;padding:0 28px}
+.q-hero{position:relative;padding:96px 0 64px;text-align:center;overflow:hidden}
+.q-hero h1{font-size:clamp(2.2rem,5vw,4rem);max-width:16ch;margin:0 auto}
+.q-hero .lede{margin:22px auto 0;max-width:46ch}
+.q-orb{width:92px;height:92px;margin:0 auto 28px;border-radius:30%;background:var(--ai-grad);display:grid;place-items:center;box-shadow:0 24px 60px -18px rgba(118,87,255,.7),0 0 0 10px rgba(118,87,255,.06),0 0 0 22px rgba(118,87,255,.035)}
+.q-orb svg{width:60%;height:60%}
+.q-ctas{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:32px}
+.q-spark{position:absolute;color:var(--violet);opacity:.55}
+.q-rule{height:1px;background:linear-gradient(90deg,transparent,rgba(118,87,255,.35),rgba(53,200,255,.35),transparent);margin:0}
+.q-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;padding:64px 0}
+.q-three .n{font-family:var(--display);font-size:.85rem;color:var(--violet-ink);margin-bottom:14px;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(118,87,255,.35)}
+.q-three p{color:var(--muted);margin:0}
+.q-band{margin:16px 0 64px;border-radius:32px;padding:44px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}
+.q-band h2{font-size:clamp(1.5rem,2.8vw,2.2rem)}
+.q-band ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.q-band li{display:flex;gap:12px;align-items:flex-start;color:var(--night-muted)}
+.q-band li b{color:var(--star);font-weight:600}
+.q-band li i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--leaf);margin-top:9px;box-shadow:0 0 10px var(--leaf)}
+.q-form{max-width:560px;margin:0 auto;text-align:center;padding:24px 0 72px}
+.q-form form{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.q-form .input{flex:1;min-width:220px}
+.q-back{text-align:center;padding:40px 0 96px}
+.q-back a{font-family:var(--display);font-weight:500;font-size:clamp(1.1rem,2vw,1.5rem);text-decoration:none;background:var(--ai-grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+@media (max-width:760px){.q-three{grid-template-columns:1fr;gap:28px}.q-band{grid-template-columns:1fr;padding:30px}}
+
+/* ===== FAQ / legal / join ===== */
+.faq{max-width:820px}
+.faq details{border-top:1px solid var(--rule);padding:6px 0}
+.faq details:last-child{border-bottom:1px solid var(--rule)}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;gap:20px;align-items:center;padding:18px 0;font-family:var(--display);font-weight:500;font-size:1.05rem;letter-spacing:-.015em}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.7);box-shadow:inset 0 0 0 1px var(--rule);font-family:var(--sans);transition:transform .3s var(--ease)}
+.faq details[open] summary::after{transform:rotate(45deg)}
+.faq details p{color:var(--muted);margin:0 0 18px;max-width:66ch}
+.legal{max-width:760px;padding-bottom:104px}
+.legal h2{font-family:var(--display);font-weight:500;font-size:1.25rem;letter-spacing:-.02em;margin:40px 0 10px}
+.legal p,.legal li{color:#2A2C22}
+.legal .draft{background:rgba(255,255,255,.7);border-radius:16px;padding:14px 18px;box-shadow:inset 0 0 0 1px var(--rule);font-size:.92rem}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:999px;background:rgba(255,255,255,.7);box-shadow:inset 0 0 0 1px var(--rule);margin-bottom:28px}
+.seg button{border:0;background:none;padding:10px 18px;border-radius:999px;font-weight:600;cursor:pointer;color:var(--muted)}
+.seg button[aria-selected="true"]{background:var(--ink);color:var(--leaf)}
+.join-card{background:rgba(255,255,255,.72);backdrop-filter:blur(8px);border-radius:30px;padding:34px;box-shadow:0 30px 60px -40px rgba(23,22,47,.4),inset 0 0 0 1px rgba(255,255,255,.9)}
+.join-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:start;padding-bottom:104px}
+.success{display:none;text-align:left}
+.success.show{display:block;animation:stepIn .5s var(--ease)}
+.select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#4A5140 50%),linear-gradient(135deg,#4A5140 50%,transparent 50%);background-position:calc(100% - 20px) 50%,calc(100% - 15px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+@media (max-width:860px){.join-grid{grid-template-columns:1fr}}
+
+/* Reveal */
+.rv{opacity:0;transform:translateY(18px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
+.rv.in{opacity:1;transform:none}
+[tabindex="-1"]:focus{outline:none}
+</style>
+<style>
+/* ===== Demo: simulated chat app (night theme) ===== */
+.demo-intro{padding:56px 0 28px}
+.demo-steps{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;list-style:none;padding:0}
+.demo-steps li{display:flex;align-items:center;gap:8px;font-size:.88rem;font-weight:600;padding:7px 14px;border-radius:999px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule);color:var(--muted)}
+.demo-steps li .n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--lime-2);font-size:.75rem}
+.demo-steps li.done{color:var(--ink)}
+.demo-steps li.done .n{background:var(--ink);color:var(--leaf)}
+.demo-steps li.now{background:var(--ink);color:var(--leaf);box-shadow:none}
+.demo-steps li.now .n{background:var(--leaf);color:var(--ink)}
+.appframe{border-radius:26px;overflow:hidden;background:#141333;box-shadow:0 50px 90px -50px rgba(16,15,42,.8),0 0 0 1px rgba(16,15,42,.2);margin-bottom:24px}
+.appbar{display:flex;align-items:center;gap:10px;padding:10px 16px;background:#0D0C24;color:var(--night-muted);font-size:.82rem}
+.appbar .dots{display:flex;gap:6px}.appbar .dots i{width:10px;height:10px;border-radius:50%;background:#2E2C5C}
+.appbar .sim{margin-left:auto;background:rgba(184,243,74,.14);color:var(--leaf);padding:3px 10px;border-radius:999px;font-weight:600}
+.app{position:relative;display:grid;grid-template-columns:72px 240px minmax(0,1fr) 300px;height:min(720px,calc(100svh - 150px));min-height:540px;color:var(--star)}
+.app.no-ctx{grid-template-columns:72px 240px minmax(0,1fr)}
+.app.no-ctx .ctx{display:none}
+.rail{background:#0D0C24;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 0}
+.rail button{width:46px;height:46px;border-radius:16px;border:0;background:#22214A;color:var(--star);font-weight:700;cursor:pointer;display:grid;place-items:center;transition:border-radius .3s var(--ease),background .3s;position:relative}
+.rail button:hover,.rail button[aria-current="true"]{border-radius:14px;background:var(--violet)}
+.rail button[aria-current="true"]::before{content:"";position:absolute;left:-14px;width:5px;height:28px;border-radius:0 4px 4px 0;background:var(--star)}
+.rail .sep{width:30px;height:2px;background:#2A2856;border-radius:2px}
+.rail .dm{background:var(--ai-grad)}
+.rail .new{animation:popIn .6s var(--ease)}
+@keyframes popIn{from{transform:scale(0)}60%{transform:scale(1.15)}to{transform:scale(1)}}
+.chan{background:#17163A;display:flex;flex-direction:column;min-height:0}
+.chan-head{padding:16px;font-weight:700;border-bottom:1px solid #24234D;font-size:.95rem}
+.chan-list{list-style:none;margin:0;padding:10px 8px;overflow:auto;flex:1}
+.chan-list .grp{font-size:.74rem;font-weight:700;color:#8E8BB6;padding:10px 10px 6px;letter-spacing:.01em}
+.chan-list button{width:100%;display:flex;align-items:center;gap:10px;background:none;border:0;border-radius:10px;padding:8px 10px;text-align:left;cursor:pointer;color:#C9C6EA;font-size:.92rem}
+.chan-list button:hover{background:#22214A;color:var(--star)}
+.chan-list button[aria-current="true"]{background:#2A2858;color:var(--star)}
+.chan-list .h{color:#8E8BB6}
+.chan-list .unread{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--leaf)}
+.me{display:flex;align-items:center;gap:10px;padding:12px;background:#121130;font-size:.85rem}
+.me small{display:block;color:#8E8BB6;font-size:.74rem}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;background:#1B1A40;position:relative}
+.main-head{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid #2A2856;min-height:56px}
+.main-head h2{font-family:var(--sans);font-size:1rem;margin:0;font-weight:700}
+.main-head .sub{font-size:.8rem;color:#8E8BB6}
+.main-head .sp{flex:1}
+.ibtn{position:relative;background:none;border:0;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;cursor:pointer;color:var(--star)}
+.ibtn:hover{background:#2A2858}
+.ibtn .badge{position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--leaf)}
+.feed{flex:1;overflow:auto;padding:18px 20px 8px;scroll-behavior:smooth}
+.day{text-align:center;font-size:.74rem;color:#8E8BB6;margin:6px 0 16px}
+.msg{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;padding:8px 10px;margin:0 -10px;border-radius:14px;transition:background .6s}
+.msg.flash{background:rgba(184,243,74,.14)}
+.msg.new{animation:arrive .5s var(--ease)}
+@keyframes arrive{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+.msg .av{width:38px;height:38px;font-size:.8rem}
+.msg .hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.msg .nm{font-weight:650;font-size:.93rem}
+.msg .tm{font-size:.72rem;color:#8E8BB6}
+.msg .bd{font-size:.95rem;line-height:1.55;margin-top:2px;overflow-wrap:anywhere;color:#E4E2F7}
+.msg .bd .mention{color:#fff;font-weight:600;background:rgba(118,87,255,.35);border-radius:5px;padding:0 4px}
+.msg.ai .bd{background:linear-gradient(135deg,rgba(53,200,255,.10),rgba(118,87,255,.18) 50%,rgba(217,75,255,.10));border-radius:4px 16px 16px 16px;padding:11px 15px;margin-top:6px;box-shadow:inset 0 0 0 1px rgba(118,87,255,.25)}
+.msg.ai .bd ul{margin:6px 0 0;padding-left:18px}
+.msg .bd .card{margin-top:10px;padding:12px 14px;border-radius:12px;background:rgba(16,15,42,.6);box-shadow:inset 0 0 0 1px rgba(243,241,255,.08);font-size:.88rem}
+.msg .bd .card b{color:var(--leaf)}
+.msg .actions-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.logged{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:.78rem;font-weight:650;background:rgba(184,243,74,.14);color:var(--leaf);border-radius:999px;padding:3px 10px}
+.demo-tag{display:inline-block;margin-top:6px;font-size:.72rem;color:#8E8BB6}
+.sys{text-align:center;font-size:.84rem;color:var(--leaf);margin:10px 0;animation:arrive .5s var(--ease)}
+.typing{display:flex;gap:4px;padding:12px 14px;background:rgba(118,87,255,.18);border-radius:4px 16px 16px 16px;width:max-content;margin-top:6px}
+.typing i{width:6px;height:6px;border-radius:50%;background:#C9BFFF;opacity:.4;animation:blink 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes blink{50%{opacity:1;transform:translateY(-2px)}}
+.composer{position:relative;padding:12px 18px 16px}
+.composer form{display:flex;gap:10px;align-items:flex-end;background:#26245A;border-radius:16px;padding:8px 8px 8px 14px;transition:box-shadow .2s}
+.composer form:focus-within{box-shadow:0 0 0 2px var(--violet)}
+.composer textarea{flex:1;border:0;background:transparent;resize:none;min-height:24px;max-height:140px;padding:6px 0;line-height:1.45;font-size:.95rem;color:var(--star)}
+.composer textarea::placeholder{color:#8E8BB6}
+.composer textarea:focus{outline:none}
+.send{background:var(--leaf);color:var(--ink);border:0;border-radius:12px;height:38px;padding:0 16px;font-weight:650;cursor:pointer}
+.send:disabled{opacity:.35;cursor:not-allowed}
+.hint{font-size:.76rem;color:#8E8BB6;margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.hint button{font:inherit;font-size:.74rem;background:#26245A;color:#D9D5FF;border:0;border-radius:6px;padding:2px 8px;cursor:pointer}
+.hint button:hover{background:var(--violet);color:#fff}
+.mention-pop{position:absolute;left:18px;bottom:calc(100% - 8px);width:280px;background:#22214A;border-radius:14px;box-shadow:0 20px 40px -20px rgba(0,0,0,.6);padding:6px;display:none;z-index:20}
+.mention-pop.open{display:block;animation:pop .2s var(--ease)}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.mention-pop [role="option"]{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;cursor:pointer;font-size:.9rem}
+.mention-pop [role="option"] .av{width:26px;height:26px;font-size:.7rem}
+.mention-pop [aria-selected="true"]{background:#2F2D66}
+.mention-pop small{margin-left:auto;color:#8E8BB6;font-size:.74rem}
+.ctx{background:#17163A;border-left:1px solid #24234D;display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;gap:2px;padding:10px 10px 0;border-bottom:1px solid #24234D}
+.tabs button{background:none;border:0;padding:10px 10px;font-weight:650;font-size:.86rem;color:#8E8BB6;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--star);border-bottom-color:var(--leaf)}
+.tabpanel{padding:14px;overflow:auto;flex:1}
+.tabpanel h3{font-family:var(--sans);font-size:.8rem;font-weight:700;margin:4px 0 10px;color:#8E8BB6}
+.dlist{list-style:none;margin:0 0 18px;padding:0}
+.dlist li{margin-bottom:8px}
+.dbtn{display:grid;grid-template-columns:14px 1fr;gap:10px;width:100%;text-align:left;background:#22214A;border:0;border-radius:14px;padding:12px;cursor:pointer;color:var(--star);transition:transform .25s var(--ease),background .2s}
+.dbtn:hover{transform:translateX(3px);background:#2A2858}
+.dbtn .dot{width:12px;height:12px;border-radius:50%;background:var(--leaf);margin-top:5px;box-shadow:0 0 10px rgba(184,243,74,.6)}
+.dbtn .t{display:block;font-weight:600;font-size:.9rem;line-height:1.35}
+.dbtn .m{display:block;font-size:.76rem;color:#8E8BB6;margin-top:3px}
+.dbtn.old{background:transparent;box-shadow:inset 0 0 0 1px #2A2856}
+.dbtn.old .dot{background:transparent;box-shadow:inset 0 0 0 2px #6D6A99}
+.dbtn.old .t{text-decoration:line-through;color:#8E8BB6;font-weight:500}
+.dbtn .rep{display:block;font-size:.76rem;color:var(--cyan);font-weight:600;margin-top:3px}
+.alist{list-style:none;margin:0;padding:0}
+.alist li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #24234D;font-size:.9rem}
+.alist input{width:18px;height:18px;margin-top:2px;accent-color:var(--leaf)}
+.alist .own{display:block;font-size:.76rem;color:#8E8BB6}
+.alist li.done .txt{text-decoration:line-through;color:#8E8BB6}
+.settings-list{list-style:none;margin:0;padding:0;font-size:.88rem}
+.settings-list li{padding:10px 0;border-bottom:1px solid #24234D}
+.settings-list b{display:block;font-size:.76rem;color:#8E8BB6;font-weight:600}
+/* modal */
+.modal-back{position:absolute;inset:0;background:rgba(8,7,24,.7);display:none;place-items:center;z-index:40;backdrop-filter:blur(4px)}
+.modal-back.open{display:grid;animation:pop .3s var(--ease)}
+.modal{width:min(420px,90%);background:#F7F6FF;color:var(--ink);border-radius:20px;padding:24px;box-shadow:0 30px 60px -20px rgba(0,0,0,.6)}
+.modal h3{margin:6px 0 4px}
+.modal .muted{color:#5A5874;font-size:.92rem}
+.modal .bot{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.modal .bot .av{width:48px;height:48px}
+.srv{display:grid;gap:8px;margin:16px 0}
+.srv label{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;border:1.5px solid #DCD9F0;cursor:pointer}
+.srv label:has(input:checked){border-color:var(--violet-ink);background:#EEEAFF}
+.srv .si{width:34px;height:34px;border-radius:12px;background:var(--night);color:var(--leaf);display:grid;place-items:center;font-weight:700}
+.perm{font-size:.86rem;color:#4A4866;margin:0 0 16px;padding-left:18px}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px}
+.modal .btn-ghost{color:var(--ink);box-shadow:inset 0 0 0 1.5px #BDB9D9}
+.toggle-side,.toggle-ctx{display:none}
+@media (max-width:1180px){
+  .app{grid-template-columns:72px 220px minmax(0,1fr)}
+  .ctx{position:absolute;right:0;top:0;bottom:0;width:min(320px,88%);z-index:30;transform:translateX(102%);transition:transform .35s var(--ease);box-shadow:-20px 0 40px -20px rgba(0,0,0,.6)}
+  .ctx.open{transform:none}
+  .app:not(.no-ctx) .toggle-ctx{display:grid}
+  .appwrap{position:relative}
+}
+@media (max-width:760px){
+  .app,.app.no-ctx{grid-template-columns:minmax(0,1fr)}
+  .rail,.chan{position:absolute;top:0;bottom:0;z-index:30;transition:transform .35s var(--ease)}
+  .rail{left:0;width:72px;transform:translateX(-110%)}
+  .chan{left:72px;width:min(240px,70%);transform:translateX(-140%)}
+  .side-open .rail,.side-open .chan{transform:none}
+  .toggle-side{display:grid}
+}
+.appwrap{position:relative}
+
+/* Toast */
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:var(--ink);color:var(--star);padding:12px 18px;border-radius:14px;font-size:.92rem;opacity:0;pointer-events:none;transition:opacity .3s,transform .4s var(--ease);z-index:90;max-width:90vw}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast b{color:var(--leaf)}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;transition-duration:.01ms !important;scroll-behavior:auto !important}
+  .rv,.bubble,.decision{opacity:1 !important;transform:none !important}
+  .const-svg .ln{stroke-dashoffset:0 !important}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="progress" id="progress" hidden></div>
+
+<!-- Shared SVG: logo, robot, gradients -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="lg-robot" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#35C8FF"/><stop offset="50%" stop-color="#7657FF"/><stop offset="100%" stop-color="#D94BFF"/></linearGradient>
+    <linearGradient id="lg-u2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#35C8FF"/><stop offset="100%" stop-color="#7657FF"/></linearGradient>
+    <linearGradient id="vineGrad" x1="0" x2="1"><stop offset="0" stop-color="#2F5A1E"/><stop offset=".6" stop-color="#7657FF"/><stop offset="1" stop-color="#35C8FF"/></linearGradient>
+    <linearGradient id="aiGradC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#35C8FF"/><stop offset=".5" stop-color="#7657FF"/><stop offset="1" stop-color="#D94BFF"/></linearGradient>
+    <linearGradient id="portalGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#35C8FF"/><stop offset=".5" stop-color="#7657FF"/><stop offset="1" stop-color="#D94BFF"/></linearGradient>
+    <mask id="lg-firstU" maskUnits="userSpaceOnUse" x="0" y="0" width="474" height="225">
+      <rect width="474" height="225" fill="white"/>
+      <path d="M325 101V153 C325 180 342 197 367 197 C392 197 409 180 409 153V101" fill="none" stroke="black" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <symbol id="kreuu-logo" viewBox="32 32 386 172">
+    <g fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M43 101V197"/><path d="M88 101Q78 128 68 149"/><path d="M68 149Q80 174 91 197"/>
+      <path d="M125 197V101H149A25 25 0 0 1 149 151H125"/><path d="M153 151L178 197"/>
+      <path d="M270 101H230C211 101 201 119 201 149C201 179 215 197 238 197C252 197 264 191 272 180"/><path d="M205 149H267"/>
+    </g>
+    <circle cx="68" cy="149" r="7" fill="#35C8FF"/>
+    <path d="M285 101V153 C285 180 302 197 327 197 C352 197 369 180 369 153V101" fill="none" stroke="var(--u1, #6A0DAD)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" mask="url(#lg-firstU)"/>
+    <path d="M325 101V153 C325 180 342 197 367 197 C392 197 409 180 409 153V101" fill="none" stroke="url(#lg-u2)" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+    <g fill="url(#lg-robot)" stroke="url(#lg-robot)" stroke-width="5.5" stroke-linecap="round">
+      <path d="M333 53L327 40"/><path d="M352 53L358 40"/>
+      <rect x="325" y="55" width="36" height="32" rx="10"/>
+      <circle cx="336" cy="68" r="3" fill="#FFFFFF" stroke="none"/><circle cx="350" cy="68" r="3" fill="#FFFFFF" stroke="none"/>
+      <path d="M336 77C340 82 346 82 350 77" fill="none" stroke="#FFFFFF" stroke-width="2.8"/>
+    </g>
+  </symbol>
+  <symbol id="robot-mini" viewBox="0 0 40 40">
+    <path d="M14 9L11 3M26 9L29 3" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+    <rect x="5" y="9" width="30" height="26" rx="9" fill="#fff"/>
+    <circle cx="14.5" cy="20" r="2.6" fill="#5B36D6"/><circle cx="25.5" cy="20" r="2.6" fill="#5B36D6"/>
+    <path d="M14.5 27c3 3 8 3 11 0" stroke="#5B36D6" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+  </symbol>
+</svg>
+
+<header class="site-head" id="siteHead">
+  <div class="wrap head-row">
+    <a class="logo-link" href="#/" aria-label="KREUU home"><svg class="logo-svg" viewBox="32 32 386 172" style="color:#17162F"><use href="#kreuu-logo"/></svg></a>
+    <nav class="nav" aria-label="Main">
+      <a href="#/" data-nav="home">Home</a>
+      <a href="#/why" data-nav="why">Why KREUU</a>
+      <a href="#/platform" data-nav="platform">Platform</a>
+      <a href="#/demo" data-nav="demo">Demo</a>
+      <a href="#/faq" data-nav="faq">FAQ</a>
+      <a href="#/about" data-nav="about">About</a>
+    </nav>
+    <div class="head-actions">
+      <a class="signin" href="#/join" data-nav="join">Join the waitlist</a>
+      <a class="btn btn-primary btn-small" href="#/get-started">Get started</a>
+    </div>
+    <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="mobilePanel"><span></span><span></span><span></span></button>
+  </div>
+  <div class="mobile-panel" id="mobilePanel">
+    <a href="#/">Home</a><a href="#/quick">Just the point</a><a href="#/why">Why KREUU</a><a href="#/platform">Platform</a><a href="#/demo">Demo</a><a href="#/faq">FAQ</a><a href="#/about">About</a><a href="#/join">Join the waitlist</a><a href="#/sign-in">Sign in</a>
+    <a class="btn btn-primary" href="#/get-started">Get started</a>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ================= HOME ================= -->
+<div class="page" data-page="home">
+
+  <!-- Hero: pendulum concept by Henry, KREUU frontend team -->
+  <section class="pd" id="hero" aria-label="KREUU introduction">
+    <div class="pd-sky" aria-hidden="true"><div class="stars"></div><div class="stars far"></div></div>
+    <div class="pd-wipe"></div><div class="pd-glow"></div>
+    <div class="pd-static" aria-hidden="true"><span class="cord"></span><span class="bot"><svg><use href="#robot-mini"/></svg></span><span class="q">Lost a decision?</span></div>
+    <h1 class="sr" data-sr>Lost a decision? Ask KREUU.</h1>
+    <div class="pd-lines" aria-hidden="true">
+      <p class="pd-line pd-q"><span data-q>Lost a decision?</span></p>
+      <p class="pd-line pd-a"><span data-a>Ask KREUU.</span></p>
+    </div>
+    <a class="pd-hit" href="#manifesto" aria-label="Ask KREUU: see how it works"></a>
+    <div class="pd-shadow" aria-hidden="true"></div>
+    <svg class="pd-cord" aria-hidden="true"><line/><circle r="3.4"/></svg>
+    <canvas class="pd-gl" aria-hidden="true"></canvas>
+    <span class="pd-grab" aria-hidden="true"></span>
+    <div class="pd-hint" aria-hidden="true"><span class="spark twinkle" style="position:relative;color:#B8F34A;width:10px;height:10px"></span>Give KREUU a swing</div>
+    <nav class="doors" aria-label="Choose how to explore KREUU">
+      <a class="door sky" href="#manifesto"><b>Take the full journey</b><span>See the world KREUU lives in</span><span class="go">Begin the journey</span></a>
+      <a class="door earth" href="#/quick"><b>Wanna go straight to the point?</b><span>KREUU in 60 seconds</span><span class="go">Show me the point</span></a>
+    </nav>
+    <div class="pd-foot">
+      <span class="pd-pill">The AI teammate for the group chats where ideas begin</span>
+    </div>
+  </section>
+
+  <section id="manifesto" class="on-lime">
+    <div class="glow lime" style="width:560px;height:560px;right:-160px;top:20px"></div><div class="glow sky" style="width:420px;height:420px;left:-140px;bottom:-60px;animation-delay:-6s"></div>
+    <div class="wrap">
+      <div class="sec-head rv">
+        <h2 class="display">Teams don’t lose messages. They lose decisions.</h2>
+        <p class="lede">Every big idea starts as a group chat: a voice note at midnight, a screenshot, a “wait, so are we doing this?” By message four hundred, the call you made on Tuesday is buried under everything that came after. KREUU is the teammate who was listening the whole time.</p>
+      </div>
+
+      <div class="stage" aria-label="Example: KREUU turns a group chat into a decision record">
+        <div class="thread">
+          <div class="thread-head"><span><b>#project-plan</b>, 4 people and KREUU</span><span class="platform-tag">Discord</span></div>
+          <div class="bubble"><span class="av" style="background:#DCEBC8">DA</span><div><div class="who">Dami</div><div class="txt">Okay, final answer: we drop the online survey and interview traders in person instead.</div></div></div>
+          <div class="bubble"><span class="av" style="background:#F3E2D3">MI</span><div><div class="who">Michael</div><div class="txt">Agreed. 8 interviews, I’ll take the Balogun ones.</div></div></div>
+          <div class="bubble"><span class="av" style="background:#D9F2EE">BE</span><div><div class="who">Beryl</div><div class="txt">Wait, what did we pick for the method? I missed yesterday 😅 <b style="color:var(--violet-ink)">@KREUU</b></div></div></div>
+          <div class="bubble is-ai"><span class="av ai"><svg><use href="#robot-mini"/></svg></span><div><div class="who">KREUU <span class="ai-badge">AI</span></div><div class="txt">The group chose <mark>8 in-person interviews</mark> (Dami, today). It replaced Monday’s online survey plan. Michael owns the Balogun interviews.</div></div></div>
+        </div>
+        <svg class="vine" viewBox="0 0 120 300" preserveAspectRatio="none" aria-hidden="true">
+          <path class="h" id="vinePath" d="M0 210 C 40 210, 50 120, 70 110 S 100 96, 120 96"/>
+          <path class="v" d="M60 0 C 60 30, 30 40, 40 60 S 60 80, 60 90"/>
+          <ellipse class="leaf h" cx="58" cy="132" rx="7" ry="3.5" transform="rotate(-40 58 132)"/>
+          <ellipse class="leaf h" cx="88" cy="103" rx="6" ry="3" transform="rotate(20 88 103)"/>
+        </svg>
+        <div class="ledger night">
+          <div class="stars" aria-hidden="true"></div>
+          <h3>Decisions</h3>
+          <div class="sub">Kept by KREUU for #project-plan only</div>
+          <div class="decision old"><span class="dot"></span><div><div class="what">Method: online survey</div><div class="meta">Monday, replaced by the decision below</div></div></div>
+          <div class="decision"><span class="dot"></span><div><div class="what">Method: 8 in-person interviews</div><div class="meta"><b>Dami</b>, today, from the message on the left</div></div></div>
+          <div class="decision"><span class="dot"></span><div><div class="what">Michael owns the Balogun interviews</div><div class="meta"><b>Action point</b>, due Friday</div></div></div>
+        </div>
+      </div>
+      <p class="demo-note">Illustration with sample data. KREUU is a prototype in active development.</p>
+    </div>
+  </section>
+
+  <section class="on-lime" style="padding-top:40px">
+    <div class="glow violet" style="width:520px;height:520px;right:-120px;top:10%"></div><div class="glow sky" style="width:380px;height:380px;left:5%;bottom:0;animation-delay:-9s"></div>
+    <div class="wrap compare">
+      <div class="rv">
+        <p class="kicker">The difference</p>
+        <h2 class="display">Other assistants ask your group to move in. KREUU moves in with your group.</h2>
+        <p class="lede" style="margin-top:22px">Set KREUU up once on our website, then add it to the chat your group already lives in. Same memory, same personality, whichever app you talk in.</p>
+        <div class="travel" aria-label="Where KREUU works">
+          <span class="chip live"><span class="d"></span>Discord, live now</span>
+          <span class="chip"><span class="d"></span>Telegram, next</span>
+          <span class="chip"><span class="d"></span>Slack, planned</span>
+          <span class="chip"><span class="d"></span>WhatsApp, when Meta’s rules allow</span>
+        </div>
+      </div>
+      <div>
+        <table class="cmp-table">
+          <caption class="sr">How KREUU compares with other AI in group chats</caption>
+          <thead><tr><th scope="col">AI in group chats</th><th scope="col">Where it lives</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">ChatGPT group chats</th><td>Lived inside the ChatGPT app. Being retired since 9 July 2026; no new group chats.</td></tr>
+            <tr><th scope="row">Copilot group chat</th><td>Lived inside Microsoft’s Copilot app. Retired for consumers from 18 August 2026.</td></tr>
+            <tr><th scope="row">Meta AI</th><td>Joins groups, but only inside Meta’s own apps, and only in some countries.</td></tr>
+            <tr><th scope="row">Poe, Snapchat, Character.AI and others</th><td>Group chats inside their own apps. Your group has to move there first.</td></tr>
+            <tr class="us"><th scope="row">KREUU</th><td>Comes to the chat your group already uses, shaped by your group, and keeps your decisions. Discord today, more apps as we build them. <span class="muted">Powered by Claude.</span></td></tr>
+          </tbody>
+        </table>
+        <p class="demo-note">Checked December 2026. Sources are listed in our essay, <a href="#/insights/beyond-the-chatbot">Beyond the chatbot</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="night">
+    <div class="stars" aria-hidden="true"></div><div class="stars far" aria-hidden="true"></div>
+    <span class="spark twinkle" style="left:8%;top:14%;color:#B8F34A" aria-hidden="true"></span>
+    <span class="spark twinkle" style="right:12%;top:20%;color:#35C8FF;animation-delay:1.2s" aria-hidden="true"></span>
+    <span class="spark twinkle" style="left:46%;bottom:10%;color:#D94BFF;animation-delay:2.4s" aria-hidden="true"></span>
+    <div class="wrap const-wrap">
+      <div>
+        <div class="rv">
+          <p class="kicker">What KREUU does</p>
+          <h2 class="display">Every group is a constellation.</h2>
+          <p class="lede" style="margin-top:20px">People are the stars. Conversations draw the lines between them. KREUU is the light that keeps the shape when the chat gets busy.</p>
+        </div>
+        <svg class="const-svg" id="constSvg" viewBox="0 0 520 380" role="img" aria-label="A constellation of five people connected through KREUU at the centre" style="margin-top:36px">
+          <path class="ln" style="--len:200" d="M90 90 L260 190"/>
+          <path class="ln" style="--len:200" d="M430 70 L260 190"/>
+          <path class="ln" style="--len:200" d="M460 270 L260 190"/>
+          <path class="ln" style="--len:200" d="M250 340 L260 190"/>
+          <path class="ln" style="--len:200" d="M60 260 L260 190"/>
+          <path class="ln" style="--len:400" d="M90 90 L430 70 M460 270 L250 340 L60 260 L90 90"/>
+          <circle class="st" cx="90" cy="90" r="6"/><circle class="st" cx="430" cy="70" r="5"/><circle class="st" cx="460" cy="270" r="6"/><circle class="st" cx="250" cy="340" r="5"/><circle class="st" cx="60" cy="260" r="5"/>
+          <circle cx="260" cy="190" r="40" fill="url(#aiGradC)" opacity=".18"/>
+          <circle class="kreuu-st" cx="260" cy="190" r="16"/>
+          <text x="90" y="72" text-anchor="middle">Dami</text><text x="430" y="52" text-anchor="middle">Michael</text><text x="460" y="298" text-anchor="middle">Beryl</text><text x="250" y="368" text-anchor="middle">Promise</text><text x="60" y="288" text-anchor="middle">Themytea</text>
+          <text x="260" y="236" text-anchor="middle" class="lbl-strong">KREUU</text>
+        </svg>
+      </div>
+      <ul class="powers">
+        <li><span class="ic"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 7h10M7 2v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><div><h3>Answers in the open</h3><p>Mention @KREUU and the whole group sees the answer, so everyone builds on the same thing.</p></div></li>
+        <li><span class="ic"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M3 7.5l2.5 2.5L11 4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></span><div><h3>Catches you up</h3><p>Missed a day? Ask, and get the five lines that matter instead of four hundred messages.</p></div></li>
+        <li><span class="ic"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="4" fill="currentColor"/></svg></span><div><h3>Keeps the decisions</h3><p>Who decided, when, and what it replaced. A record the whole group can trust.</p></div></li>
+        <li><span class="ic"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 2l1.6 3.4L12 7l-3.4 1.6L7 12 5.4 8.6 2 7l3.4-1.6z" fill="currentColor"/></svg></span><div><h3>Challenges, kindly</h3><p>Ask it to find the weak spots in a plan before you spend money, time or a weekend on it.</p></div></li>
+        <li><span class="ic"><svg width="14" height="14" viewBox="0 0 14 14"><rect x="3" y="6" width="8" height="6" rx="1.5" fill="currentColor"/><path d="M5 6V4.5a2 2 0 0 1 4 0V6" stroke="currentColor" stroke-width="1.6" fill="none"/></svg></span><div><h3>Stays in its group</h3><p>What one group shares never reaches another. Enforced by the system, not by a promise.</p></div></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="on-lime">
+    <div class="glow violet" style="width:480px;height:480px;left:-160px;top:0"></div><div class="glow mint" style="width:420px;height:420px;right:-100px;bottom:-40px;animation-delay:-4s"></div>
+    <div class="wrap how">
+      <div class="rv">
+        <p class="kicker">How it works</p>
+        <h2 class="display">From our website to your group chat in four steps.</h2>
+        <p class="lede" style="margin-top:20px">No new app for your group to learn. KREUU arrives where your people already are.</p>
+        <p style="margin-top:28px"><a class="btn btn-primary" href="#/get-started">Walk through it now</a></p>
+      </div>
+      <ol>
+        <li><div><h3>Shape your KREUU here</h3><p>Tell us about your group, then choose how KREUU should speak, when it should step in and what it should remember.</p></div></li>
+        <li><div><h3>Get your private link</h3><p>We create a link for the app you chose. Today, that’s Discord.</p></div></li>
+        <li><div><h3>Meet KREUU, then invite it in</h3><p>Your link opens a private chat with KREUU inside the app. It says hello, confirms your settings and shows you how to add it to your group.</p></div></li>
+        <li><div><h3>Mention @KREUU</h3><p>From then on, anyone in the group can call on it, and it starts keeping your decisions.</p></div></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="on-lime" id="privacy" style="padding-top:24px">
+    <div class="glow mint" style="width:520px;height:520px;left:30%;top:-10%;animation-delay:-12s"></div>
+    <div class="wrap privacy-grid">
+      <div class="rv">
+        <p class="kicker">Privacy by design</p>
+        <h2 class="display">What happens in a group stays in that group.</h2>
+        <p class="lede" style="margin-top:20px">Every conversation has its own identity, history and memory. The separation is built into the system and its database, not left to the AI’s good behaviour.</p>
+      </div>
+      <div class="walls">
+        <div class="room"><h3>Group A</h3><ul><li>A private project plan</li><li>Its budget and decisions</li><li>Its own memory</li></ul></div>
+        <div class="wall" aria-hidden="true"></div>
+        <div class="room"><h3>Group B</h3><ul><li>A different project</li><li>Its own history</li><li>Its own memory</li></ul></div>
+        <div class="ask">Someone in Group B asks, “What is Group A working on?” <b>KREUU has nothing to find.</b> Group A’s messages are never loaded into Group B’s requests.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="on-lime">
+    <div class="glow pink" style="width:520px;height:520px;right:-140px;top:0"></div><div class="glow lime" style="width:400px;height:400px;left:-120px;bottom:-80px;animation-delay:-7s"></div>
+    <div class="wrap">
+      <div class="sec-head rv">
+        <h2 class="display">Made for groups that are still figuring it out.</h2>
+        <p class="lede">The moments where KREUU earns its place in the chat.</p>
+      </div>
+      <div class="uses">
+        <div class="use"><h3>Study groups</h3><p class="muted">Catch up after a missed session without scrolling through 300 messages.</p>
+          <div class="scene"><p><span class="k">@KREUU</span> what did we decide about the group presentation?</p><p class="muted">Themytea presents slides 1 to 5, decided Tuesday. Practice is Thursday at 6.</p></div></div>
+        <div class="use"><h3>Early startup teams</h3><p class="muted">Pressure-test an idea before you spend money on it.</p>
+          <div class="scene"><p><span class="k">@KREUU</span> challenge our pricing idea.</p><p class="muted">Three risks, drawn from what the group said this week, and the one question to answer first.</p></div></div>
+        <div class="use"><h3>Hackathon teams</h3><p class="muted">Ten people, one week, plans that change by the hour.</p>
+          <div class="scene"><p><span class="k">@KREUU</span> which database did we settle on?</p><p class="muted">PostgreSQL, chosen Tuesday. It replaced the SQLite plan from last week.</p></div></div>
+        <div class="use"><h3>Communities and volunteer groups</h3><p class="muted">New members get up to speed without anyone pasting the same introduction again.</p>
+          <div class="scene"><p><span class="k">@KREUU</span> catch me up, I just joined.</p><p class="muted">Five lines: what the group does, what’s decided, what’s open, and who to ask.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="on-lime" style="padding-top:24px">
+    <div class="glow violet" style="width:560px;height:560px;left:20%;top:0;animation-delay:-3s"></div><div class="glow lime" style="width:420px;height:420px;right:-80px;bottom:-40px;animation-delay:-10s"></div>
+    <div class="wrap">
+      <div class="sec-head rv">
+        <div><p class="kicker">First reviews</p><h2 class="display">An honest first look.</h2></div>
+        <p class="lede">Two reviews written by Claude after going through this website and the KREUU concept. Reviews from real testers and judges will join them as they come in.</p>
+      </div>
+      <div class="reviews">
+        <figure class="review-card" style="margin:0">
+          <p class="about-line">On the website</p>
+          <blockquote>“The swinging KREUU invites you to play before you’ve read a word, and the demo walks you through the whole journey, from setup to a live group chat, without a single slide. It’s a product site that explains itself by letting you use it.”</blockquote>
+          <figcaption class="by"><span class="av" style="background:#EEEAFF;color:var(--violet-ink)">C</span><span><b>Claude</b><small>AI model by Anthropic, reviewing kreuu’s website, December 2026</small></span></figcaption>
+        </figure>
+        <figure class="review-card dark night" style="margin:0">
+          <div class="stars" aria-hidden="true"></div>
+          <p class="about-line">On the concept</p>
+          <blockquote>“‘Teams don’t lose messages, they lose decisions’ names a problem every group chat has. With ChatGPT winding down its group chats and the big assistants tied to their own apps, a group-owned AI teammate that travels across apps has a real opening. If KREUU delivers that memory with real privacy, it could change how groups work with AI.”</blockquote>
+          <figcaption class="by"><span class="av" style="background:var(--ai-grad);color:#fff">C</span><span><b>Claude</b><small>AI model by Anthropic, reviewing the KREUU concept, December 2026</small></span></figcaption>
+        </figure>
+        <div class="review-slot"><span>Tried KREUU, or judged it? Your review belongs here.</span><a class="btn btn-primary btn-small" href="#/demo">Try the demo</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="padding-top:24px">
+    <div class="wrap">
+      <div class="cta-band night">
+        <div class="stars" aria-hidden="true"></div>
+        <svg class="cta-orbit" viewBox="0 0 520 520" aria-hidden="true">
+          <ellipse cx="260" cy="260" rx="240" ry="88" fill="none" stroke="#35C8FF" stroke-opacity=".5" stroke-width="1.4" transform="rotate(-18 260 260)"/>
+          <ellipse cx="260" cy="260" rx="190" ry="64" fill="none" stroke="#D94BFF" stroke-opacity=".35" stroke-width="1.2" transform="rotate(-18 260 260)"/>
+          <circle cx="260" cy="260" r="74" fill="url(#aiGradC)" opacity=".85"/>
+          <use href="#robot-mini" x="222" y="222" width="76" height="76"/>
+          <circle cx="62" cy="322" r="8" fill="#B8F34A"/><circle cx="452" cy="190" r="5" fill="#fff"/>
+        </svg>
+        <p class="kicker">Ready when your group is</p>
+        <h2 class="display">Your group already has the ideas. Give them a memory.</h2>
+        <p class="lede">Set up KREUU in about two minutes, then watch it join a group chat in our demo.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:30px"><a class="btn btn-lime" href="#/get-started">Get started</a><a class="btn btn-ghost-night" href="#/join">Join the waitlist</a></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ================= WHY ================= -->
+<div class="page" data-page="why">
+  <div class="wrap">
+    <header class="page-head">
+      <p class="kicker">Why KREUU</p>
+      <h1 class="display">AI made each of us faster. It hasn’t made us better together. Yet.</h1>
+      <p class="lede">Most work that matters is done by groups. And groups still keep their best thinking in long chats that no one can find their way back through.</p>
+    </header>
+
+    <div class="essay">
+      <h2>The private-answer problem</h2>
+      <div class="body">
+        <p>When a group needs AI today, one person slips out of the chat, asks an assistant in private, then pastes the answer back. The assistant never saw the discussion, so it can’t know what the group already agreed. The group never saw the question, so no one can build on it.</p>
+        <p>Shared understanding quietly splits into a dozen private ones, each shaped by a conversation only one person had.</p>
+      </div>
+    </div>
+
+    <div class="essay">
+      <h2>What groups really lose</h2>
+      <div class="body">
+        <p>Groups rarely lose information. Every message is still there. What they lose is the <em>state</em> of the conversation: what was decided, by whom, and what replaced it when the plan changed.</p>
+        <p>That is why the same questions come back every day. Someone missed the call. Someone joined late. Someone is still working from the plan the group dropped on Tuesday.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="night" style="margin:24px 0">
+    <div class="stars" aria-hidden="true"></div>
+    <div class="wrap"><p class="pullquote">The group chat is where decisions are made. It should also be where they are kept.</p></div>
+  </div>
+
+  <div class="wrap">
+    <div class="essay">
+      <h2>Bring the AI to the group</h2>
+      <div class="body">
+        <p>The big platforms have tried putting AI in group chats, each inside its own app. ChatGPT tried group chats as a pilot and has since begun retiring them. Meta AI lives inside Meta’s apps. Copilot lives inside Microsoft Teams. Microsoft retired its consumer Copilot group chat too. Poe, Snapchat and others run group chats inside their own apps. Each one asks your group to be in their place.</p>
+        <p>KREUU starts from the opposite idea. You shape it once on our website and add it to the chat your group already uses. Your group’s memory and settings belong to your group, not to whichever app you happen to be talking in. Today that means Discord, and we’re building towards the rest.</p>
+      </div>
+    </div>
+
+    <div class="essay">
+      <h2>A teammate, not a search box</h2>
+      <div class="body">
+        <p>A good teammate reads the room. They know who said what, what has already been settled, and what is still open. They speak when asked and stay quiet when they aren’t needed.</p>
+        <p>KREUU is built to behave that way: answer in the open, catch people up, point out when two decisions contradict each other, and ask the uncomfortable question before the group commits.</p>
+      </div>
+    </div>
+
+    <div class="essay">
+      <h2>Many minds, one voice</h2>
+      <div class="body">
+        <p>Different AI models have different strengths. Over time, KREUU will let one model draft an answer while another checks it, so your group receives one reply that has already been questioned. The group talks to one participant; the cross-checking happens behind it.</p>
+        <p>The first version runs on one model, Claude, and focuses on getting context and decisions right.</p>
+      </div>
+    </div>
+
+    <div class="essay">
+      <h2>People stay in charge</h2>
+      <div class="body">
+        <p>KREUU proposes decisions; people confirm them. Group admins choose what it can see, when it should speak, and what it should forget. Each group’s memory belongs to that group alone.</p>
+        <p>AI should make a group’s judgement easier to exercise, never replace it.</p>
+      </div>
+    </div>
+
+    <div class="essay" style="border-bottom:1px solid var(--rule);margin-bottom:104px">
+      <h2>Where we are today</h2>
+      <div class="body">
+        <p>We’re a student team at Miva Open University building the first version now: one AI participant in a Discord group that understands the conversation, answers when mentioned, and keeps a private record of each group’s decisions.</p>
+        <p style="margin-top:20px"><a class="btn btn-primary" href="#/demo">See it join a group chat</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PLATFORM ================= -->
+<div class="page" data-page="platform">
+  <div class="wrap">
+    <header class="page-head">
+      <p class="kicker">Platform</p>
+      <h1 class="display">One mind behind every conversation.</h1>
+      <p class="lede">KREUU has three parts. Core does the thinking and remembering. Connect carries it into the chat apps people already use. Messenger will be our own home for people and AI working side by side.</p>
+    </header>
+
+    <div class="night" style="border-radius:36px;padding:32px 24px;margin-bottom:24px">
+      <div class="stars" aria-hidden="true"></div>
+      <svg viewBox="0 0 1200 360" role="img" aria-label="Chat apps send messages through KREUU Connect into KREUU Core, which uses AI models and keeps each group's memory separate; KREUU Messenger will use the same Core">
+        <g font-family="Geist Variable, system-ui, sans-serif">
+          <rect x="20" y="40" width="210" height="280" rx="26" fill="#1B1A40" stroke="#34326B"/>
+          <text x="44" y="78" font-size="17" font-weight="650" fill="#F3F1FF">Where people talk</text>
+          <rect x="44" y="100" width="162" height="44" rx="12" fill="#B8F34A"/><text x="62" y="127" font-size="14" fill="#17162F" font-weight="600">Discord, live</text>
+          <rect x="44" y="156" width="162" height="44" rx="12" fill="#26245A"/><text x="62" y="183" font-size="14" fill="#F3F1FF">Telegram, next</text>
+          <rect x="44" y="212" width="162" height="44" rx="12" fill="#26245A"/><text x="62" y="239" font-size="14" fill="#F3F1FF">Messenger, later</text>
+          <text x="44" y="292" font-size="12" fill="#B9B6D9">Slack and WhatsApp planned</text>
+          <path d="M230 180 H330" stroke="#35C8FF" stroke-width="2.5"/>
+          <rect x="330" y="110" width="200" height="140" rx="26" fill="#26245A"/>
+          <text x="354" y="148" font-size="17" font-weight="650" fill="#F3F1FF">KREUU Connect</text>
+          <text x="354" y="176" font-size="13" fill="#B9B6D9">Receives messages</text>
+          <text x="354" y="198" font-size="13" fill="#B9B6D9">Speaks each app’s format</text>
+          <text x="354" y="220" font-size="13" fill="#B9B6D9">Sends replies back</text>
+          <path d="M530 180 H620" stroke="#7657FF" stroke-width="2.5"/>
+          <rect x="620" y="40" width="300" height="280" rx="30" fill="url(#aiGradC)"/>
+          <rect x="623" y="43" width="294" height="274" rx="28" fill="#17162F" fill-opacity=".82"/>
+          <text x="648" y="80" font-size="19" font-weight="700" fill="#B8F34A">KREUU Core</text>
+          <text x="648" y="116" font-size="13.5" fill="#F3F1FF">Conversation manager</text>
+          <text x="648" y="140" font-size="13.5" fill="#F3F1FF">Context and group memory</text>
+          <text x="648" y="164" font-size="13.5" fill="#F3F1FF">Decisions and action points</text>
+          <text x="648" y="188" font-size="13.5" fill="#F3F1FF">Permissions per group</text>
+          <text x="648" y="212" font-size="13.5" fill="#F3F1FF">Model router</text>
+          <rect x="648" y="240" width="244" height="54" rx="14" fill="#26245A"/>
+          <text x="666" y="263" font-size="12" fill="#B9B6D9">Each group’s data is kept apart</text>
+          <text x="666" y="281" font-size="12" fill="#B9B6D9">by the system, not by prompts</text>
+          <path d="M920 180 H1000" stroke="#D94BFF" stroke-width="2.5"/>
+          <rect x="1000" y="100" width="180" height="160" rx="26" fill="#26245A"/>
+          <text x="1024" y="138" font-size="17" font-weight="650" fill="#F3F1FF">AI models</text>
+          <text x="1024" y="168" font-size="13.5" fill="#F3F1FF">Claude, first</text>
+          <text x="1024" y="192" font-size="13.5" fill="#B9B6D9">GPT, Gemini</text>
+          <text x="1024" y="212" font-size="13.5" fill="#B9B6D9">and others later</text>
+        </g>
+      </svg>
+    </div>
+
+    <div class="layer">
+      <div><p class="kicker">The mind</p><h2 class="display" style="font-size:2.5rem">KREUU Core</h2></div>
+      <div>
+        <p class="lede" style="color:var(--ink)">Core understands a group conversation, decides what an AI model needs to see, and turns the model’s answer into a reply the group can use.</p>
+        <ul>
+          <li>Knows who is speaking and who belongs to the group, humans and AI alike.</li>
+          <li>Brings the recent conversation and the group’s saved decisions into every request.</li>
+          <li>Proposes decisions and action points; people confirm them.</li>
+          <li>Keeps each group’s memory separate, with tests that try to break the separation.</li>
+          <li>Later: specialised agents that research, critique and review before one reply goes out.</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="layer">
+      <div><p class="kicker">The bridge</p><h2 class="display" style="font-size:2.5rem">KREUU Connect</h2></div>
+      <div>
+        <p class="lede" style="color:var(--ink)">Connect is what makes KREUU portable: set it up once, use it in the app your group already loves.</p>
+        <table class="int-table">
+          <thead><tr><th scope="col">App</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead>
+          <tbody>
+            <tr><td>Discord</td><td><span class="status now">Live prototype</span></td><td>KREUU joins your server, answers when mentioned and keeps your decisions.</td></tr>
+            <tr><td>Telegram</td><td><span class="status next">Next</span></td><td>Bots can be added to groups through Telegram’s official Bot API.</td></tr>
+            <tr><td>Slack</td><td><span class="status later">Planned</span></td><td>For teams that already work in Slack.</td></tr>
+            <tr><td>WhatsApp</td><td><span class="status later">Waiting</span></td><td>Meta currently restricts general-purpose AI assistants on its business platform. We’ll only connect through official, allowed routes.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="layer" style="border-bottom:1px solid var(--rule);margin-bottom:104px">
+      <div><p class="kicker">The home</p><h2 class="display" style="font-size:2.5rem">KREUU Messenger</h2></div>
+      <div>
+        <p class="lede" style="color:var(--ink)">A messaging space designed for people and AI from the very first message, with the group’s decisions always one tap away.</p>
+        <ul>
+          <li>Groups with human members and one or more AI participants.</li>
+          <li>A decisions panel beside every conversation.</li>
+          <li>Runs on the same Core as Connect, so your group’s memory doesn’t depend on which app it uses.</li>
+        </ul>
+        <p style="margin-top:22px"><a class="btn btn-ghost" href="#/demo">See KREUU in a group chat</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= INSIGHTS ================= -->
+<div class="page" data-page="insights">
+  <div class="wrap">
+    <header class="page-head">
+      <p class="kicker">Insights</p>
+      <h1 class="display">Notes on people, AI and thinking together.</h1>
+    </header>
+    <a class="featured" href="#/insights/beyond-the-chatbot">
+      <div class="art night" aria-hidden="true">
+        <div class="stars"></div>
+        <svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice"><ellipse cx="200" cy="150" rx="170" ry="60" fill="none" stroke="#35C8FF" stroke-opacity=".7" stroke-width="1.5" transform="rotate(-12 200 150)"/><g stroke="#F3F1FF" stroke-opacity=".5" stroke-width="1.3" fill="none"><path d="M120 140 L200 190 L280 146 M200 112 L200 190"/></g><circle cx="120" cy="140" r="9" fill="#F3F1FF"/><circle cx="200" cy="112" r="9" fill="#B8F34A"/><circle cx="280" cy="146" r="9" fill="#F3F1FF"/><circle cx="200" cy="190" r="26" fill="url(#aiGradC)"/><circle cx="330" cy="70" r="4" fill="#D94BFF"/></svg>
+      </div>
+      <div>
+        <span class="cat">Essay</span>
+        <h2>Beyond the chatbot: why the future of AI needs human collaboration</h2>
+        <p class="muted">AI made individuals faster. The next step is helping groups think, decide and remember together, wherever they already talk.</p>
+        <div class="byline"><span>The KREUU team</span><span>6 December 2026</span><span>6 min read</span></div>
+      </div>
+    </a>
+    <div class="coming">
+      <div class="slot"><span class="cat">Product</span><h3 style="margin-top:12px">How KREUU keeps one group’s memory away from another</h3><p>Coming soon</p></div>
+      <div class="slot"><span class="cat">Research</span><h3 style="margin-top:12px">What we learned testing AI in group chats</h3><p>Coming soon</p></div>
+    </div>
+    <div style="height:104px"></div>
+  </div>
+</div>
+
+<!-- ================= ARTICLE ================= -->
+<div class="page" data-page="article">
+  <div class="wrap">
+    <header class="article-head">
+      <p style="margin-bottom:18px"><a href="#/insights">Insights</a> <span class="muted">/</span> <span class="cat">Essay</span></p>
+      <h1 class="display">Beyond the chatbot: why the future of AI needs human collaboration</h1>
+      <p class="standfirst">AI tools made individuals faster. The harder, more valuable job is helping groups think, decide and remember together.</p>
+      <div class="byline" style="margin-top:22px"><span>The KREUU team</span><span>6 December 2026</span><span>6 min read</span></div>
+    </header>
+    <div class="article-art night" aria-hidden="true">
+      <div class="stars"></div>
+      <svg viewBox="0 0 1200 360" preserveAspectRatio="xMidYMid slice"><ellipse cx="600" cy="190" rx="520" ry="118" fill="none" stroke="#35C8FF" stroke-opacity=".6" stroke-width="1.6" transform="rotate(-6 600 190)"/><ellipse cx="600" cy="190" rx="430" ry="86" fill="none" stroke="#D94BFF" stroke-opacity=".4" stroke-width="1.2" transform="rotate(-6 600 190)"/><g fill="none" stroke="#F3F1FF" stroke-opacity=".45" stroke-width="1.4"><path d="M380 160 L600 220 L820 150 M600 110 L600 220 M470 260 L600 220 L740 270"/></g><circle cx="380" cy="160" r="10" fill="#F3F1FF"/><circle cx="600" cy="110" r="10" fill="#B8F34A"/><circle cx="820" cy="150" r="10" fill="#F3F1FF"/><circle cx="470" cy="260" r="7" fill="#F3F1FF"/><circle cx="740" cy="270" r="7" fill="#F3F1FF"/><circle cx="600" cy="220" r="34" fill="url(#aiGradC)"/><circle cx="1020" cy="80" r="5" fill="#B8F34A"/></svg>
+    </div>
+    <article class="prose">
+      <p>For most people, using AI still means a private conversation: one person, one assistant, one chat window. That has been enough to change individual work. Drafts come faster, unfamiliar topics feel approachable, and blank pages are less frightening.</p>
+      <p>But most work that matters isn’t done alone. Study groups prepare for exams together. Founders argue about pricing. Research teams divide a literature review. And when these groups use AI today, they usually do it the awkward way: someone steps out of the group chat, asks an assistant, then pastes the answer back.</p>
+
+      <h2>The cost of private answers</h2>
+      <p>That copy-and-paste habit has a hidden cost. The assistant never saw the group’s discussion, so its answer can’t account for what the group already agreed. The rest of the group never saw the question, so they can’t correct it or build on it. Shared understanding splits into several private ones.</p>
+      <p>Groups also have a memory problem that individuals don’t. A chat keeps every message, but not the state of the conversation. Ask “what did we decide about the method?” in a busy group, and the answer is somewhere in four hundred messages, possibly contradicted by a later one.</p>
+      <blockquote>Groups rarely lose information. They lose track of what they decided.</blockquote>
+
+      <h2>The platforms have tried, inside their own walls</h2>
+      <p>OpenAI introduced group chats in ChatGPT in November 2025, letting people talk with ChatGPT together in one conversation.<sup><a href="#src1" aria-label="Source 1">1</a></sup> It described them as a pilot, and on 9 July 2026 began retiring them: new group chats can no longer be created or joined.<sup><a href="#src2" aria-label="Source 2">2</a></sup></p>
+      <p>Meta lets people add Meta AI to WhatsApp groups, where it can answer questions, summarise long threads and track group decisions, in a limited set of countries.<sup><a href="#src3" aria-label="Source 3">3</a></sup> Microsoft lets organisations add Copilot to Teams group chats,<sup><a href="#src4" aria-label="Source 4">4</a></sup> but retired group chat in its consumer Copilot app from 18 August 2026.<sup><a href="#src7" aria-label="Source 7">7</a></sup> Poe offers group chats for up to 200 people inside its own app.<sup><a href="#src8" aria-label="Source 8">8</a></sup></p>
+      <p>Each of these is a real step, and each lives inside one company’s app. Your group has to be in their place, on their terms. Many groups, especially young ones, do their thinking somewhere else: across WhatsApp, Telegram and Discord, long before anyone sets up a formal workspace.</p>
+      <p>Even reaching those chats isn’t simple. In October 2025, WhatsApp changed its business terms to bar general-purpose AI chatbots,<sup><a href="#src5" aria-label="Source 5">5</a></sup> and in June 2026 the European Commission ordered Meta to restore access for rival assistants while it investigates.<sup><a href="#src6" aria-label="Source 6">6</a></sup> Where a group talks increasingly decides which AI it is allowed to use.</p>
+
+      <h2>An assistant that travels with the group</h2>
+      <p>We think the group, not the app, should own its AI teammate. Shape it once: how it speaks, when it steps in, what it remembers. Then bring it to wherever the group already talks. If the group moves, the teammate and its memory should be able to move too.</p>
+
+      <h2>What a good AI teammate does</h2>
+      <p>A good teammate reads the room. They know who said what, what has already been settled, and what is still open. They speak when asked and stay quiet when they aren’t needed. When someone returns after a week away, they can say: here’s what changed, here’s what you own, here’s the decision that replaced the one you remember.</p>
+
+      <h2>People remain accountable</h2>
+      <p>None of this removes the need for human judgement. An AI participant can propose that a decision was made; the group should confirm it. It can raise a risk; the group decides whether it matters. And a group’s conversations should belong to that group, with clear controls over what the AI can see and what it should forget.</p>
+
+      <h2>Toward collective intelligence</h2>
+      <p>The first wave of AI made individuals more capable. The next can make groups more coherent: fewer repeated questions, fewer abandoned plans quietly resurfacing, more time spent on the work itself. That is what we’re building KREUU to do, starting with the group chats where ideas begin.</p>
+
+      <div class="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="src1">OpenAI, <a href="https://openai.com/index/group-chats-in-chatgpt/" target="_blank" rel="noopener">“Introducing group chats in ChatGPT”</a>, November 2025.</li>
+          <li id="src2">OpenAI Help Center, <a href="https://help.openai.com/en/articles/12703475-retiring-group-chats-in-chatgpt" target="_blank" rel="noopener">“Retiring group chats in ChatGPT”</a>.</li>
+          <li id="src3">WhatsApp Help Center, <a href="https://faq.whatsapp.com/1504605284095230/" target="_blank" rel="noopener">“About groups with Meta AI as a member”</a>.</li>
+          <li id="src4">Microsoft Support, <a href="https://support.microsoft.com/office/how-to-use-microsoft-365-copilot-in-teams-group-chats-2c613de4-cd26-4ae3-9e4b-6905d745d991" target="_blank" rel="noopener">“How to use Microsoft 365 Copilot in Teams group chats”</a>.</li>
+          <li id="src5">TechCrunch, <a href="https://techcrunch.com/2025/10/18/whatssapp-changes-its-terms-to-bar-general-purpose-chatbots-from-its-platform/" target="_blank" rel="noopener">“WhatsApp changes its terms to bar general-purpose chatbots from its platform”</a>, 18 October 2025.</li>
+          <li id="src6">European Commission, <a href="https://europa.eu/newsroom/ecpc-failover/pdf/ip-26-1276_en.pdf" target="_blank" rel="noopener">“Commission imposes interim measures on Meta to preserve free access to WhatsApp for rival AI assistants”</a>, 9 June 2026.</li>
+          <li id="src7">Microsoft Support, <a href="https://support.microsoft.com/en-us/microsoft-365-copilot/frequently-asked-questions-about-retired-copilot-features" target="_blank" rel="noopener">“Frequently asked questions about retiring Copilot features”</a>.</li>
+          <li id="src8">TechCrunch, <a href="https://techcrunch.com/2025/11/18/poes-ai-app-now-supports-group-chats-across-ai-models/" target="_blank" rel="noopener">“Poe’s AI app now supports group chats across AI models”</a>, 18 November 2025.</li>
+        </ol>
+      </div>
+    </article>
+    <div class="related">
+      <h2 style="font-family:var(--sans);font-size:1rem;margin:0 0 10px">More essays</h2>
+      <p class="muted">More from the team is on the way. <a href="#/insights">Back to Insights</a></p>
+    </div>
+    <div style="height:104px"></div>
+  </div>
+</div>
+
+<!-- ================= ABOUT ================= -->
+<div class="page" data-page="about">
+  <div class="wrap">
+    <header class="page-head">
+      <p class="kicker">About</p>
+      <h1 class="display">Born inside the problem it solves.</h1>
+      <p class="lede">KREUU began at Miva Open University in Nigeria, as a project for the Claude Builders Club. We planned it the way most teams plan anything: in a busy group chat. Plans changed, people joined late, and “which version are we using?” came up every single day. So we decided to build the teammate we wished we had.</p>
+    </header>
+
+    <div class="essay">
+      <h2>Our mission</h2>
+      <div class="body"><p>Make AI a genuine participant in human collaboration, starting with the group chats where ideas begin, and keep every group’s information under that group’s control.</p></div>
+    </div>
+
+    <div class="essay" style="border-bottom:0">
+      <h2>The people behind KREUU</h2>
+      <div class="body" style="max-width:none">
+        <p>Students of entrepreneurship, cybersecurity, software engineering, computer science and AI, building across five teams.</p>
+      </div>
+    </div>
+
+    <div class="team-lead-grid">
+      <div class="person lead night">
+        <div class="stars" aria-hidden="true"></div>
+        <div><p class="role">Team Lead</p><p class="name">Dyvyne</p></div>
+        <p class="role" style="max-width:36ch">Product vision, research and coordination, from the first idea to the first demo.</p>
+      </div>
+      <div class="person"><p class="role">Backend Devs Lead</p><p class="name">Spacewalker (Dami)</p></div>
+      <div class="person"><p class="role">Frontend Devs Leads</p><p class="name">Promise &amp; Themytea</p></div>
+      <div class="person"><p class="role">Safety &amp; Privacy Lead</p><p class="name">JPCE</p></div>
+      <div class="person"><p class="role">IP Legal Adviser</p><p class="name">Joshua</p></div>
+      <div class="person"><p class="role">Researchers</p><p class="name">Beryl (Praise) &amp; Mikey</p></div>
+      <div class="person"><p class="role">Hero design</p><p class="name">Henry</p><p class="role" style="margin-top:6px">The swinging KREUU on our homepage</p></div>
+    </div>
+
+    <div class="crew">
+      <div class="crew-card"><h3>Elite Backend Developers</h3><p class="muted" style="font-size:.92rem;margin:0">KREUU Core, data and integrations</p>
+        <ul class="names"><li>UncleT</li><li>Express</li><li>Tee</li><li>Themytea</li><li>JPCE</li><li>Spacewalker (Dami)</li><li>Promise</li><li>Beryl (Praise)</li><li>Dyvyne</li></ul></div>
+      <div class="crew-card"><h3>Elite Frontend Developers</h3><p class="muted" style="font-size:.92rem;margin:0">Website, onboarding and demo</p>
+        <ul class="names"><li>Henry</li><li>Dyvyne</li><li>Promise</li><li>Themytea</li><li>Beryl</li><li>JPCE</li><li>Spacewalker (Dami)</li></ul></div>
+      <div class="crew-card"><h3>Safety and Privacy Team</h3><p class="muted" style="font-size:.92rem;margin:0">Group isolation, guardrails and data handling</p>
+        <ul class="names"><li>JPCE</li><li>Joshua</li><li>Jordan</li><li>Seljul</li></ul></div>
+    </div>
+
+    <div class="essay" style="border-bottom:1px solid var(--rule);margin:56px 0 104px">
+      <h2>Where we are</h2>
+      <div class="body"><p>Prototype stage. KREUU Core runs on Claude inside a Discord group, with each group’s memory kept apart. Everything on this site marked “Demo” uses sample data.</p><p style="margin-top:18px"><a class="btn btn-primary" href="#/get-started">Set up KREUU for your group</a></p></div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= SIGN IN ================= -->
+<div class="page" data-page="sign-in">
+  <div class="wrap form-shell" style="max-width:520px">
+    <h1 class="display" style="font-size:2.8rem">Welcome back</h1>
+    <p class="lede" style="margin:14px 0 28px">Accounts aren’t live yet. This demo sign-in checks your email format, then takes you to setup. Nothing is stored or sent anywhere.</p>
+    <form id="signinForm" novalidate>
+      <div class="field">
+        <label for="email">Email</label>
+        <input class="input" id="email" type="email" autocomplete="email" aria-describedby="emailErr" placeholder="you@example.com">
+        <div class="error" id="emailErr" aria-live="polite"></div>
+      </div>
+      <button class="btn btn-primary" type="submit">Continue</button>
+    </form>
+    <p class="muted" style="margin-top:28px;font-size:.92rem">New to KREUU? <a href="#/get-started">Set up your group</a></p>
+  </div>
+</div>
+
+<!-- ================= JUST THE POINT (white, short) ================= -->
+<div class="page" data-page="quick">
+  <section class="q-hero" style="padding-top:88px">
+    <span class="q-spark spark twinkle" style="left:14%;top:22%" aria-hidden="true"></span>
+    <span class="q-spark spark twinkle" style="right:16%;top:34%;color:var(--cyan);animation-delay:1.5s" aria-hidden="true"></span>
+    <span class="q-spark spark twinkle" style="left:24%;bottom:16%;color:var(--magenta);animation-delay:3s" aria-hidden="true"></span>
+    <div class="q-wrap">
+      <div class="q-orb" aria-hidden="true"><svg><use href="#robot-mini"/></svg></div>
+      <h1 class="display">Your group chat, now with a memory.</h1>
+      <p class="lede">KREUU is an AI teammate you add to the group chat you already use. Mention @KREUU to get answers, catch up on what you missed, and keep every decision your group makes.</p>
+      <div class="q-ctas"><a class="btn btn-primary" href="#/join">Join the waitlist</a><a class="btn btn-ghost" href="#/demo">Try the demo</a></div>
+    </div>
+  </section>
+  <div class="q-wrap">
+    <div class="q-rule"></div>
+    <div class="q-three">
+      <div><span class="n" aria-hidden="true">✦</span><h3>Ask in the open</h3><p>Everyone sees the answer, so the whole group builds on the same thing.</p></div>
+      <div><span class="n" aria-hidden="true">✦</span><h3>Catch up in seconds</h3><p>Missed a day? Get the five lines that matter, not four hundred messages.</p></div>
+      <div><span class="n" aria-hidden="true">✦</span><h3>Never lose a decision</h3><p>Who decided, when, and what it replaced, kept for your group only.</p></div>
+    </div>
+    <div class="q-rule"></div>
+    <div class="q-three">
+      <div><span class="n">1</span><h3>Shape it here</h3><p>Choose how KREUU sounds, when it speaks and what it remembers.</p></div>
+      <div><span class="n">2</span><h3>Open your link</h3><p>It opens a private chat with KREUU inside Discord.</p></div>
+      <div><span class="n">3</span><h3>Add it to your group</h3><p>Then anyone can mention @KREUU.</p></div>
+    </div>
+    <div class="q-band night">
+      <div class="stars" aria-hidden="true"></div>
+      <h2 class="display">Other AI makes your group move in. KREUU moves in with you.</h2>
+      <ul>
+        <li><i></i><span><b>ChatGPT and Copilot group chats</b> were retired in 2026.</span></li>
+        <li><i></i><span><b>Meta AI, Poe, Snapchat</b> and others only work inside their own apps.</span></li>
+        <li><i></i><span><b>KREUU</b> comes to your chat, with your settings and your decisions. Discord today, more apps next.</span></li>
+      </ul>
+    </div>
+    <div class="q-form">
+      <h2 class="display" style="font-size:clamp(1.5rem,3vw,2.2rem)">Be first in line.</h2>
+      <p class="lede" style="margin:14px auto 0">Join the waitlist and we’ll tell you when KREUU arrives in your app.</p>
+      <form id="quickForm" novalidate data-kind="waitlist">
+        <label for="qEmail" class="sr">Email</label>
+        <input class="input" id="qEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com" aria-describedby="qErr">
+        <button class="btn btn-primary" type="submit">Join the waitlist</button>
+      </form>
+      <div class="error" id="qErr" aria-live="polite" style="margin-top:8px"></div>
+      <p class="muted" style="font-size:.82rem;margin-top:6px">By joining, you agree to our <a href="#/privacy">Privacy Policy</a>.</p>
+      <div class="success" id="quickOk" style="text-align:center"></div>
+    </div>
+    <div class="q-rule"></div>
+    <div class="q-back"><p class="muted" style="margin-bottom:8px">Loved that?</p><a href="#manifesto">Take the full journey</a></div>
+  </div>
+</div>
+
+<!-- ================= FAQ ================= -->
+<div class="page" data-page="faq">
+  <div class="wrap">
+    <header class="page-head">
+      <p class="kicker">FAQ</p>
+      <h1 class="display">Questions, answered.</h1>
+      <p class="lede">Can’t find what you need? Write to us at <a data-email href="#"></a>.</p>
+    </header>
+    <div class="faq" style="padding-bottom:104px">
+      <details open><summary>What is KREUU?</summary><p>KREUU is an AI teammate you add to your group chat. Anyone in the group can mention @KREUU to ask a question, catch up on what they missed, or get a plan challenged. It also keeps a record of what your group decided, who decided it and what it replaced.</p></details>
+      <details><summary>Which apps does KREUU work on?</summary><p>Discord today, as a working prototype. Telegram is next, and Slack is planned. WhatsApp will follow only through official routes Meta allows; its current business terms restrict general-purpose AI assistants.</p></details>
+      <details><summary>How do I add KREUU to my group?</summary><p>Set it up on this website, then open the private link we create for you. It starts a chat with KREUU inside your app, where KREUU confirms your settings and shows you how to add it to your group.</p></details>
+      <details><summary>Can KREUU read all our messages?</summary><p>KREUU reads messages in the channels you allow, so its answers fit your conversation. It only replies the way your group chose, for example only when someone mentions it. Group admins can remove it at any time.</p></details>
+      <details><summary>Could another group see our information?</summary><p>No. Each group’s history and memory are kept apart by the system and its database, not just by instructions to the AI. A request from one group never loads another group’s messages.</p></details>
+      <details><summary>What does KREUU remember?</summary><p>If memory is on, KREUU keeps your group’s decisions and action points so anyone can find them later. Group admins can ask it to forget, or switch memory off completely.</p></details>
+      <details><summary>Which AI powers KREUU?</summary><p>The first version runs on Claude, made by Anthropic. Later, KREUU may let different models draft and check answers before one reply reaches your group.</p></details>
+      <details><summary>How is KREUU different from Meta AI, Poe or ChatGPT group chats?</summary><p>Those assistants live inside one company’s app, and ChatGPT and Microsoft Copilot have retired their consumer group chats. KREUU is set up once by your group and comes to the chat you already use, with your settings and your decisions travelling with it.</p></details>
+      <details><summary>How much does KREUU cost?</summary><p>We haven’t announced pricing yet. Join the waitlist and you’ll hear first.</p></details>
+      <details><summary>Who builds KREUU?</summary><p>A team of students at Miva Open University in Nigeria, building for the Claude Builders Club. Meet them on our <a href="#/about">About page</a>.</p></details>
+    </div>
+  </div>
+</div>
+
+<!-- ================= JOIN / PARTNER / SUGGEST ================= -->
+<div class="page" data-page="join">
+  <div class="wrap">
+    <header class="page-head">
+      <p class="kicker">Get involved</p>
+      <h1 class="display">Come build the future of group chats with us.</h1>
+    </header>
+    <div class="join-grid">
+      <div>
+        <p class="lede">Join the waitlist to be first when KREUU reaches your app. Running a school, community or company that could use KREUU? Partner with us. Got an idea? We read every suggestion.</p>
+        <div class="join-card" style="margin-top:28px;padding:24px">
+          <p style="margin:0 0 4px;font-weight:600">Prefer email?</p>
+          <p style="margin:0"><a data-email href="#"></a></p>
+        </div>
+      </div>
+      <div class="join-card">
+        <div class="seg" role="tablist" aria-label="Choose a form">
+          <button role="tab" id="seg-waitlist" aria-selected="true" aria-controls="form-waitlist">Join the waitlist</button>
+          <button role="tab" id="seg-partner" aria-selected="false" aria-controls="form-partner" tabindex="-1">Partner with us</button>
+          <button role="tab" id="seg-feedback" aria-selected="false" aria-controls="form-feedback" tabindex="-1">Share a suggestion</button>
+        </div>
+
+        <form id="form-waitlist" class="kform" data-kind="waitlist" role="tabpanel" aria-labelledby="seg-waitlist" novalidate>
+          <div class="field"><label for="w-name">Name</label><input class="input" id="w-name" name="name" autocomplete="name" required minlength="2"><div class="error" aria-live="polite"></div></div>
+          <div class="field"><label for="w-email">Email</label><input class="input" id="w-email" name="email" type="email" autocomplete="email" required><div class="error" aria-live="polite"></div></div>
+          <div class="field"><label for="w-role">I am a</label><select class="input select" id="w-role" name="role"><option>Student</option><option>Startup founder</option><option>Community or organisation lead</option><option>Developer</option><option>Other</option></select><div class="error"></div></div>
+          <div class="field"><label for="w-app">Where does your group chat?</label><select class="input select" id="w-app" name="app"><option>Discord</option><option>WhatsApp</option><option>Telegram</option><option>Slack</option><option>Other</option></select><div class="error"></div></div>
+          <label class="opt checkbox" style="margin-bottom:6px"><input type="checkbox" name="consent" required><span class="tick"></span><span><span class="t">Keep me posted about KREUU’s launch</span><span class="d">I agree to the <a href="#/privacy">Privacy Policy</a>.</span></span></label>
+          <div class="error" data-for="consent" aria-live="polite"></div>
+          <button class="btn btn-primary" type="submit" style="margin-top:12px">Join the waitlist</button>
+        </form>
+
+        <form id="form-partner" class="kform" data-kind="partner" role="tabpanel" aria-labelledby="seg-partner" hidden novalidate>
+          <div class="field"><label for="p-name">Name</label><input class="input" id="p-name" name="name" autocomplete="name" required minlength="2"><div class="error" aria-live="polite"></div></div>
+          <div class="field"><label for="p-email">Email</label><input class="input" id="p-email" name="email" type="email" autocomplete="email" required><div class="error" aria-live="polite"></div></div>
+          <div class="field"><label for="p-org">Organisation</label><input class="input" id="p-org" name="organisation" autocomplete="organization" required minlength="2"><div class="error" aria-live="polite"></div></div>
+          <div class="field"><label for="p-msg">How would you like to work with us?</label><textarea class="input" id="p-msg" name="message" rows="4" required minlength="10"></textarea><div class="error" aria-live="polite"></div></div>
+          <label class="opt checkbox" style="margin-bottom:6px"><input type="checkbox" name="consent" required><span class="tick"></span><span><span class="t">You can contact me about this</span><span class="d">I agree to the <a href="#/privacy">Privacy Policy</a>.</span></span></label>
+          <div class="error" data-for="consent" aria-live="polite"></div>
+          <button class="btn btn-primary" type="submit" style="margin-top:12px">Send partnership request</button>
+        </form>
+
+        <form id="form-feedback" class="kform" data-kind="feedback" role="tabpanel" aria-labelledby="seg-feedback" hidden novalidate>
+          <div class="field"><label for="f-msg">Your suggestion</label><textarea class="input" id="f-msg" name="message" rows="5" required minlength="5" placeholder="What should KREUU do, change or never do?"></textarea><div class="error" aria-live="polite"></div></div>
+          <div class="field"><label for="f-name">Name <span class="muted" style="font-weight:400">(optional)</span></label><input class="input" id="f-name" name="name" autocomplete="name"><div class="error"></div></div>
+          <div class="field"><label for="f-email">Email <span class="muted" style="font-weight:400">(optional, if you’d like a reply)</span></label><input class="input" id="f-email" name="email" type="email" autocomplete="email"><div class="error" aria-live="polite"></div></div>
+          <button class="btn btn-primary" type="submit">Send suggestion</button>
+        </form>
+
+        <div class="success" id="joinOk" role="status"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= PRIVACY ================= -->
+<div class="page" data-page="privacy">
+  <div class="wrap legal">
+    <header class="page-head" style="padding-bottom:20px"><p class="kicker">Legal</p><h1 class="display">Privacy Policy</h1><p class="muted" style="margin-top:14px">Last updated 7 December 2026</p></header>
+    <p class="draft">Draft for review by our IP legal adviser before launch. KREUU is a student prototype.</p>
+    <h2>Who we are</h2><p>KREUU is built by a student team at Miva Open University, Nigeria. In this policy, “we” means the KREUU team. You can reach us at <a data-email href="#"></a>.</p>
+    <h2>What we collect</h2>
+    <ul><li><b>Forms on this website:</b> your name, email and anything you choose to tell us when you join the waitlist, ask to partner with us or send a suggestion.</li>
+    <li><b>Setting up KREUU:</b> your name, email, chosen chat app, group name and the settings you pick for KREUU.</li>
+    <li><b>In groups where KREUU is added:</b> messages in the channels your group allows, so KREUU can understand the conversation and reply; and, if memory is on, the decisions and action points it keeps for that group.</li></ul>
+    <h2>How we use it</h2><p>To run KREUU for your group, to reply to you, to tell you about the launch if you asked us to, and to improve the product. We don’t sell your personal information.</p>
+    <h2>Who else processes it</h2><p>To write its replies, KREUU sends the relevant conversation to its AI provider, Anthropic. Chat apps such as Discord have their own privacy policies, which apply when you use them. We store your data with hosting providers that keep it secure on our behalf.</p>
+    <h2>Each group’s data stays in that group</h2><p>Messages and memory from one group are never used to answer another group. This separation is enforced by our system and database.</p>
+    <h2>How long we keep it</h2><p>Waitlist and contact details are kept until you ask us to delete them or the waitlist closes. Group memory is kept while KREUU is in your group, and deleted when an admin asks KREUU to forget or removes it.</p>
+    <h2>Your rights</h2><p>Under the Nigeria Data Protection Act 2023, you can ask to access, correct or delete your personal data, and withdraw your consent at any time. Email <a data-email href="#"></a> and we’ll respond as quickly as we can.</p>
+    <h2>Age</h2><p>KREUU isn’t meant for children. You must be at least 13, and old enough to use the chat app you add KREUU to.</p>
+    <h2>Changes</h2><p>If we change this policy, we’ll update the date above and, for important changes, tell people on our waitlist.</p>
+  </div>
+</div>
+
+<!-- ================= TERMS ================= -->
+<div class="page" data-page="terms">
+  <div class="wrap legal">
+    <header class="page-head" style="padding-bottom:20px"><p class="kicker">Legal</p><h1 class="display">Terms of Use</h1><p class="muted" style="margin-top:14px">Last updated 7 December 2026</p></header>
+    <p class="draft">Draft for review by our IP legal adviser before launch. KREUU is a student prototype.</p>
+    <h2>Using KREUU</h2><p>By using this website or adding KREUU to a group, you agree to these terms. If you add KREUU to a group, you confirm you’re allowed to do so and that the group knows KREUU is there.</p>
+    <h2>A prototype</h2><p>KREUU is in active development. Features may change, pause or stop, and the service is provided as it is, without guarantees of availability.</p>
+    <h2>AI can be wrong</h2><p>KREUU’s answers, summaries and recorded decisions are generated by AI and can contain mistakes. Check anything important before you rely on it. Your group stays responsible for its decisions.</p>
+    <h2>Fair use</h2><p>Don’t use KREUU to break the law, harass people, send spam, share content you don’t have rights to, or try to access another group’s information or get around our safeguards.</p>
+    <h2>Your content</h2><p>What your group writes stays yours. You give us permission to process it only to run KREUU for your group, as described in our <a href="#/privacy">Privacy Policy</a>.</p>
+    <h2>Other platforms</h2><p>When you use KREUU inside Discord or another app, that app’s own terms also apply.</p>
+    <h2>Ending use</h2><p>You can remove KREUU from your group at any time. We may suspend access if these terms are broken.</p>
+    <h2>Responsibility</h2><p>To the extent the law allows, the KREUU team isn’t liable for losses that come from using the prototype.</p>
+    <h2>Governing law</h2><p>These terms are governed by the laws of the Federal Republic of Nigeria.</p>
+    <h2>Contact</h2><p><a data-email href="#"></a></p>
+  </div>
+</div>
+
+<!-- ================= GET STARTED (setup) ================= -->
+<div class="page" data-page="get-started">
+  <div class="wrap form-shell">
+    <div class="ob-top"><span id="obCount" aria-live="polite">Step 1 of 6</span><a href="#/" class="muted">Exit setup</a></div>
+    <div class="ob-bar" role="progressbar" aria-label="Setup progress" aria-valuemin="1" aria-valuemax="6" aria-valuenow="1"><span id="obBar"></span></div>
+    <div id="obStage"></div>
+  </div>
+</div>
+
+<!-- ================= DEMO (simulated Discord) ================= -->
+<div class="page" data-page="demo">
+  <div class="wrap">
+    <div class="demo-intro">
+      <p class="kicker">Demo</p>
+      <h1 class="display" style="font-size:clamp(2.3rem,5vw,4rem);max-width:18ch">Watch KREUU join a group chat.</h1>
+      <p class="lede" style="margin-top:18px" id="demoLede">Your private link opens a chat with KREUU inside Discord. Meet it, add it to your group, then mention @KREUU and see what it keeps.</p>
+      <ol class="demo-steps" id="demoSteps" aria-label="Demo progress">
+        <li data-s="1"><span class="n">1</span>Meet KREUU</li>
+        <li data-s="2"><span class="n">2</span>Add it to your group</li>
+        <li data-s="3"><span class="n">3</span>Work together</li>
+      </ol>
+    </div>
+
+    <div class="appwrap" id="appwrap">
+      <div class="appframe">
+        <div class="appbar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span>Discord</span><span class="sim">Simulated for this demo</span></div>
+        <div class="app no-ctx" id="app">
+          <nav class="rail" aria-label="Direct messages and servers" id="rail"></nav>
+          <aside class="chan" aria-label="Channels" id="chan">
+            <div class="chan-head" id="chanHead">Direct messages</div>
+            <ul class="chan-list" id="chanList"></ul>
+            <div class="me"><span class="av" style="background:#FFF2C2;width:32px;height:32px;font-size:.72rem" id="meAv">YO</span><div><span id="meName">You</span><small>Online</small></div></div>
+          </aside>
+          <section class="main" aria-label="Conversation" style="padding:0">
+            <div class="main-head">
+              <button class="ibtn toggle-side" id="toggleSide" aria-label="Show servers and channels" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+              <div><h2 id="mainTitle">KREUU</h2><div class="sub" id="mainSub">Direct message</div></div>
+              <div class="sp"></div>
+              <button class="ibtn toggle-ctx" id="toggleCtx" aria-label="Show decisions" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+            </div>
+            <div class="feed" id="feed" aria-live="polite" aria-label="Messages"></div>
+            <div class="composer" id="composerWrap">
+              <div class="mention-pop" id="mentionPop" role="listbox" aria-label="Mention someone"></div>
+              <form id="composer">
+                <label for="msgInput" class="sr" id="msgLabel">Message</label>
+                <textarea id="msgInput" rows="1" placeholder="Message KREUU" aria-autocomplete="list" aria-controls="mentionPop" aria-expanded="false"></textarea>
+                <button class="send" id="sendBtn" type="submit" disabled>Send</button>
+              </form>
+              <div class="hint" id="hint"></div>
+            </div>
+            <div class="modal-back" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+              <div class="modal">
+                <div class="bot"><span class="av ai"><svg><use href="#robot-mini"/></svg></span><div><b>KREUU</b><div class="muted" style="font-size:.85rem">AI teammate, powered by Claude</div></div></div>
+                <h3 id="modalTitle">Add KREUU to a server</h3>
+                <p class="muted">Choose the group where KREUU should join the conversation.</p>
+                <div class="srv" id="srvList"></div>
+                <p class="muted" style="font-size:.86rem;margin-bottom:6px">KREUU will be able to:</p>
+                <ul class="perm"><li>Read messages in the channels you allow</li><li>Reply when someone mentions @KREUU</li><li>Keep decisions for this group only</li></ul>
+                <div class="modal-actions"><button class="btn btn-ghost btn-small" type="button" id="modalCancel">Cancel</button><button class="btn btn-primary btn-small" type="button" id="modalAdd">Authorise</button></div>
+              </div>
+            </div>
+          </section>
+          <aside class="ctx" id="ctx" aria-label="Decisions and settings">
+            <div class="tabs" role="tablist">
+              <button role="tab" id="tab-d" aria-selected="true" aria-controls="panel-d">Decisions</button>
+              <button role="tab" id="tab-a" aria-selected="false" aria-controls="panel-a" tabindex="-1">Action points</button>
+              <button role="tab" id="tab-s" aria-selected="false" aria-controls="panel-s" tabindex="-1">KREUU</button>
+            </div>
+            <div class="tabpanel" role="tabpanel" id="panel-d" aria-labelledby="tab-d">
+              <h3>Confirmed</h3><ul class="dlist" id="decNow"></ul>
+              <h3>Replaced</h3><ul class="dlist" id="decOld"></ul>
+              <p style="font-size:.78rem;color:#8E8BB6">Select a decision to see the message it came from.</p>
+            </div>
+            <div class="tabpanel" role="tabpanel" id="panel-a" aria-labelledby="tab-a" hidden><h3>Open</h3><ul class="alist" id="actions"></ul></div>
+            <div class="tabpanel" role="tabpanel" id="panel-s" aria-labelledby="tab-s" hidden><h3>Set up by you</h3><ul class="settings-list" id="settingsList"></ul></div>
+          </aside>
+        </div>
+      </div>
+    </div>
+    <p class="demo-note" style="margin-bottom:104px">Everything in this window is simulated with sample data: no real Discord account, AI or link is used. The real prototype runs on Discord with Claude. <a href="#/get-started">Change your setup</a></p>
+  </div>
+</div>
+
+</main>
+
+<footer class="site-foot">
+  <div class="stars" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="logo-link" href="#/" aria-label="KREUU home"><svg class="logo-svg" viewBox="32 32 386 172" style="color:#F3F1FF;--u1:#A57BFF;height:48px"><use href="#kreuu-logo"/></svg></a>
+        <p style="margin-top:14px;max-width:34ch;color:var(--night-muted)">Teams don’t lose messages. They lose decisions.</p>
+      </div>
+      <div><h4>Product</h4><ul><li><a href="#/quick">Just the point</a></li><li><a href="#/platform">Platform</a></li><li><a href="#/demo">Demo</a></li><li><a href="#/get-started">Get started</a></li><li><a href="#/faq">FAQ</a></li></ul></div>
+      <div><h4>Get involved</h4><ul><li><a href="#/join">Join the waitlist</a></li><li><a href="#/join?form=partner">Partner with us</a></li><li><a href="#/join?form=feedback">Share a suggestion</a></li><li><a data-email href="#"></a></li></ul></div>
+      <div><h4>Company</h4><ul><li><a href="#/about">About</a></li><li><a href="#/why">Why KREUU</a></li><li><a href="#/insights">Insights</a></li><li><a href="#/privacy">Privacy</a></li><li><a href="#/terms">Terms</a></li></ul></div>
+    </div>
+    <p class="foot-note">KREUU is a prototype built by students of Miva Open University for the Claude Builders Club, 2026. Powered by Claude. Areas marked “Demo” use sample data.</p>
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+
+<script>
+/* =====================================================================
+   KREUU SITE CONFIG: the only part the backend team needs to edit.
+   ---------------------------------------------------------------------
+   API_BASE      ''  = demo mode (nothing is sent; forms offer an email fallback)
+                 'https://api.kreuu.org' (example) = live mode
+   CONTACT_EMAIL temporary until the kreuu.org mailbox (e.g. hello@kreuu.org) is ready.
+
+   API CONTRACT the frontend expects (JSON in, JSON out, HTTPS):
+   POST /api/v1/waitlist  {name, email, role, app, consent:true}      -> 201 {ok:true}
+   POST /api/v1/partners  {name, email, organisation, message, consent:true} -> 201 {ok:true}
+   POST /api/v1/feedback  {message, name?, email?}                    -> 201 {ok:true}
+   POST /api/v1/setups    {name, email, app, group_name, group_type, persona,
+                           speak, helps:[...], memory:bool}           -> 201 {setup_id, link}
+        link = the Discord install/authorise URL that opens KREUU for this person,
+        carrying setup_id so KREUU knows their settings (e.g. OAuth2 "state").
+   Errors: 4xx {error:"Human-readable message"}; the site shows that message.
+   ===================================================================== */
+window.KREUU_CONFIG = {
+  API_BASE: '',
+  CONTACT_EMAIL: 'dyvyddiva@gmail.com'
+};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(function(){
+'use strict';
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d){ try { const v = sessionStorage.getItem('kreuu:'+k); return v ? JSON.parse(v) : d; } catch(e){ return d; } },
+  set(k, v){ try { sessionStorage.setItem('kreuu:'+k, JSON.stringify(v)); } catch(e){} }
+};
+let toastT;
+function toast(html){ const t=$('#toast'); t.innerHTML=html; t.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('show'),3400); }
+const check = (c='#B8F34A') => '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5l2.5 2.5L10 3.5" stroke="'+c+'" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const robotAv = (cls='') => '<span class="av ai '+cls+'"><svg><use href="#robot-mini"/></svg></span>';
+
+
+/* ---------- API layer ---------- */
+const CFG = window.KREUU_CONFIG || {API_BASE:'', CONTACT_EMAIL:''};
+const LIVE = !!CFG.API_BASE;
+async function api(path, body){
+  if (!LIVE){ await new Promise(r=>setTimeout(r,600)); return {demo:true}; }
+  const res = await fetch(CFG.API_BASE.replace(/\/$/,'')+path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  let data = {}; try { data = await res.json(); } catch(e){}
+  if (!res.ok) throw new Error(data.error || 'Something went wrong on our side. Please try again, or email us.');
+  return data;
+}
+function mailto(subject, fields){ return 'mailto:'+CFG.CONTACT_EMAIL+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(Object.entries(fields).filter(([k,v])=>v!==''&&v!==undefined&&k!=='consent').map(([k,v])=>k+': '+v).join('\n')); }
+$$('[data-email]').forEach(a => { a.textContent = CFG.CONTACT_EMAIL; a.href = 'mailto:'+CFG.CONTACT_EMAIL; });
+$$('.kform .tick:empty').forEach(t => t.innerHTML = check());
+
+/* ---------- Forms: waitlist, partner, suggestion ---------- */
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SUBJECT = {waitlist:'KREUU waitlist', partner:'KREUU partnership request', feedback:'KREUU suggestion'};
+const DONE = {waitlist:['You’re on the list.','We’ll email you when KREUU arrives in your app.'], partner:['Thank you, we’ll be in touch.','The team will reply to your email soon.'], feedback:['Thank you for the idea.','Every suggestion is read by the team.']};
+function validateForm(form){
+  let ok = true, first = null;
+  $$('input,textarea,select', form).forEach(el => {
+    const box = el.type==='checkbox' ? $('.error[data-for="'+el.name+'"]', form) : el.closest('.field') && $('.error', el.closest('.field'));
+    let msg = '';
+    const v = el.type==='checkbox' ? el.checked : el.value.trim();
+    if (el.required && !v) msg = el.type==='checkbox' ? 'Please tick this box to continue.' : 'This field is required.';
+    else if (el.type==='email' && v && !EMAIL_RE.test(v)) msg = 'Enter an email address like name@example.com.';
+    else if (el.minLength>0 && v && v.length < el.minLength) msg = 'Please write at least '+el.minLength+' characters.';
+    if (box) box.textContent = msg;
+    if (el.type!=='checkbox') el.setAttribute('aria-invalid', String(!!msg));
+    if (msg){ ok = false; first = first || el; }
+  });
+  if (first) first.focus();
+  return ok;
+}
+function formData(form){ const d={}; $$('input,textarea,select', form).forEach(el => { if (el.name) d[el.name] = el.type==='checkbox' ? el.checked : el.value.trim(); }); return d; }
+function showDone(box, kind, data){
+  const [h,p] = DONE[kind];
+  box.innerHTML = '<h3 style="font-size:1.4rem">'+h+'</h3><p class="muted">'+p+'</p>' + (LIVE ? '' : '<p class="note" style="margin-top:14px">Our sign-up server isn’t live yet, so this wasn’t sent automatically. Send it to the team by email instead:</p><a class="btn btn-primary btn-small" href="'+esc(mailto(SUBJECT[kind], data))+'">Send by email</a>');
+  box.classList.add('show');
+}
+async function submitForm(form, box, kind){
+  if (!validateForm(form)) return;
+  const btn = $('button[type=submit]', form), label = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
+  const data = formData(form);
+  try { await api('/api/v1/'+({waitlist:'waitlist',partner:'partners',feedback:'feedback'})[kind], data); form.hidden = true; showDone(box, kind, data); if (kind==='waitlist' && $('#seg-waitlist')) $('.seg').hidden = true; }
+  catch(err){ toast(esc(err.message)); }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+$$('.kform').forEach(form => form.addEventListener('submit', e => { e.preventDefault(); submitForm(form, $('#joinOk'), form.dataset.kind); }));
+$('#quickForm').addEventListener('submit', e => { e.preventDefault(); const el=$('#qEmail'), v=el.value.trim();
+  const msg = !v ? 'Enter your email address.' : !EMAIL_RE.test(v) ? 'Enter an email address like name@example.com.' : '';
+  $('#qErr').textContent = msg; el.setAttribute('aria-invalid', String(!!msg)); if (msg){ el.focus(); return; }
+  const f=$('#quickForm'), b=$('button',f); b.disabled=true; b.textContent='Sending…';
+  api('/api/v1/waitlist', {email:v, consent:true, source:'quick'}).then(()=>{ f.hidden=true; $('.q-form .muted[style]') && ($('.q-form p.muted:last-of-type').hidden=true); showDone($('#quickOk'),'waitlist',{email:v}); }).catch(err=>toast(esc(err.message))).finally(()=>{ b.disabled=false; b.textContent='Join the waitlist'; }); });
+function selectSeg(kind){
+  ['waitlist','partner','feedback'].forEach(k => { const t=$('#seg-'+k), on=k===kind; t.setAttribute('aria-selected',on); t.tabIndex=on?0:-1; $('#form-'+k).hidden=!on; });
+  $('#joinOk').classList.remove('show');
+}
+$$('.seg [role=tab]').forEach((t,i,all) => { t.addEventListener('click', () => selectSeg(t.id.slice(4))); t.addEventListener('keydown', e => { if(e.key==='ArrowRight'||e.key==='ArrowLeft'){ const n=all[(i+(e.key==='ArrowRight'?1:-1)+all.length)%all.length]; selectSeg(n.id.slice(4)); n.focus(); } }); });
+
+/* ---------- Header ---------- */
+const head = $('#siteHead'), menuBtn = $('#menuBtn');
+addEventListener('scroll', () => head.classList.toggle('scrolled', scrollY > 8), {passive:true});
+menuBtn.addEventListener('click', () => { const o = head.classList.toggle('open'); menuBtn.setAttribute('aria-expanded', o); menuBtn.setAttribute('aria-label', o ? 'Close menu' : 'Open menu'); });
+
+/* ---------- Reveal + one-time scenes ---------- */
+const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target); if (e.target.id==='stageTrigger') playStage(); } }), {threshold:.25}) : null;
+function watch(scope){ $$('.rv:not(.in), .const-svg:not(.in), #stageTrigger:not(.in)', scope).forEach(el => (io && !reduce) ? io.observe(el) : (el.classList.add('in'), el.id==='stageTrigger' && playStage())); }
+
+/* ---------- Router ---------- */
+const titles = {home:'KREUU: teams don’t lose messages, they lose decisions', why:'Why KREUU', platform:'Platform | KREUU', demo:'Demo: KREUU joins a group chat', insights:'Insights | KREUU', article:'Beyond the chatbot | KREUU Insights', about:'About the team | KREUU', 'sign-in':'Sign in | KREUU', 'get-started':'Get started | KREUU', quick:'KREUU in 60 seconds', faq:'FAQ | KREUU', join:'Join the waitlist | KREUU', privacy:'Privacy Policy | KREUU', terms:'Terms of Use | KREUU'};
+function parse(){
+  const h = location.hash;
+  if (h && !h.startsWith('#/')) return {page:'home', params:new URLSearchParams(), anchor:h.slice(1)};
+  const raw = h.replace(/^#\/?/, ''); const [path, q] = raw.split('?');
+  let page = path || 'home'; if (page.startsWith('insights/')) page = 'article'; if (!titles[page]) page = 'home';
+  return {page, params:new URLSearchParams(q||'')};
+}
+let current = '';
+function route(){
+  const {page, params, anchor} = parse();
+  if (page !== current){
+    $$('.page').forEach(p => p.classList.toggle('active', p.dataset.page === page));
+    $$('[data-nav]').forEach(a => { const on = a.dataset.nav === page || (page==='article' && a.dataset.nav==='insights'); on ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'); });
+    document.title = titles[page];
+    $('#progress').hidden = page !== 'article';
+    watch($('.page.active'));
+    if (page === 'home') startPendulum();
+  }
+  head.classList.remove('open'); menuBtn.setAttribute('aria-expanded','false');
+  if (anchor){ const el = document.getElementById(anchor); if (el) requestAnimationFrame(()=>el.scrollIntoView({behavior: reduce?'auto':'smooth'})); }
+  else if (!(page==='get-started' && current==='get-started')) window.scrollTo({top:0, behavior:'auto'});
+  if (page === 'get-started') renderStep(parseInt(params.get('step'),10) || 1);
+  if (page === 'demo') openDemo();
+  if (page === 'join'){ const k=params.get('form'); selectSeg(['partner','feedback'].includes(k)?k:'waitlist'); }
+  const prev = current; current = page;
+  if (prev && prev !== page){ const h1 = $('.page.active h1'); if (h1){ h1.setAttribute('tabindex','-1'); h1.focus({preventScroll:true}); } }
+}
+addEventListener('hashchange', route);
+
+/* ---------- Decision stage (plays once when seen) ---------- */
+const stage = $('.stage'); if (stage) stage.id = 'stageTrigger';
+let stagePlayed = false;
+function playStage(){
+  if (stagePlayed) return; stagePlayed = true;
+  const bubbles = $$('.bubble'), decs = $$('.decision'), path = $('#vinePath');
+  if (reduce){ bubbles.forEach(b=>b.classList.add('in')); decs.forEach(d=>d.classList.add('in')); return; }
+  let len = 0; try { len = path.getTotalLength(); } catch(e){}
+  if (len){ path.style.strokeDasharray = len; path.style.strokeDashoffset = len; }
+  bubbles.forEach((b,i) => setTimeout(() => b.classList.add('in'), 200 + i*650));
+  const t0 = 200 + bubbles.length*650;
+  setTimeout(() => decs[0].classList.add('in'), 200);
+  setTimeout(() => { if(len){ path.style.transition='stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1)'; path.style.strokeDashoffset = 0; } }, t0);
+  setTimeout(() => decs[1].classList.add('in'), t0 + 800);
+  setTimeout(() => decs[2].classList.add('in'), t0 + 1300);
+}
+
+/* ---------- Article progress ---------- */
+addEventListener('scroll', () => {
+  const bar = $('#progress'); if (bar.hidden) return;
+  const art = $('.prose'); const r = art.getBoundingClientRect();
+  bar.style.width = Math.max(0, Math.min(100, (-r.top + innerHeight*.2) / (art.offsetHeight - innerHeight*.6) * 100)) + '%';
+}, {passive:true});
+
+/* ---------- Sign in (demo) ---------- */
+$('#signinForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const el = $('#email'), err = $('#emailErr'), v = el.value.trim();
+  const ok = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+  el.setAttribute('aria-invalid', String(!ok));
+  err.textContent = !v ? 'Enter your email address.' : ok ? '' : 'Enter an email address like name@example.com.';
+  if (!ok){ el.focus(); return; }
+  const s = store.get('setup', {}); s.email = v; store.set('setup', s);
+  toast('Demo sign-in complete. <b>Let’s set up your group.</b>');
+  location.hash = '#/get-started?step=1';
+});
+
+/* =====================================================
+   PENDULUM HERO: concept and original code by Henry (KREUU frontend team),
+   adapted: galaxy sky, lime wipe, and the KREUU robot as the tile.
+   ===================================================== */
+let pendulumStarted = false;
+function startPendulum(){ if (pendulumStarted) return; pendulumStarted = true; try {
+  const el = $('#hero');
+  if (!window.THREE) throw new Error('three.js did not load');
+  const cfg = {questions:[{text:'Lost a decision?',link:'#/demo'},{text:'Who said they’d do it?',link:'#/demo'},{text:'What did we agree?',link:'#/demo'},{text:'Missed the whole chat?',link:'#/demo'},{text:'Is our chat private?',link:'#privacy'}],
+    answer:'Ask KREUU.', answerLink:'#/get-started', colors:{bg:'#0B0A24',ink:'#B8F34A',paper:'#F3F1FF',tile:'#7657FF',bg2:'#04261C'}, speed:1.55, tileScale:1.08};
+  const q$ = s => el.querySelector(s), REDUCED = reduce;
+  const lineQ=q$('.pd-q'),lineA=q$('.pd-a'),qText=q$('[data-q]'),aText=q$('[data-a]'),svg=q$('.pd-cord'),cord=svg.querySelector('line'),knotDot=svg.querySelector('circle');
+  const shadow=q$('.pd-shadow'),wipe=q$('.pd-wipe'),grab=q$('.pd-grab'),hit=q$('.pd-hit'),canvas=q$('canvas.pd-gl'),questions=cfg.questions;
+  let renderer; try { renderer = new THREE.WebGLRenderer({canvas,antialias:true,alpha:true}); } catch(e){ el.classList.add('pd-still'); return; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  const scene=new THREE.Scene(), camera=new THREE.OrthographicCamera(0,1,0,-1,-2000,2000);
+  const env=new THREE.Scene(), room=new THREE.Mesh(new THREE.SphereGeometry(50,32,16),new THREE.MeshBasicMaterial({side:THREE.BackSide})); env.add(room);
+  const box=(w,h,p,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(0xffffff).multiplyScalar(k),side:THREE.DoubleSide}));m.position.set(...p);m.lookAt(0,0,0);env.add(m);return m};
+  box(30,10,[-10,22,16],5); box(6,30,[24,0,10],2.2); const bounce=box(40,14,[0,-20,10],1.1);
+  const pmrem=new THREE.PMREMGenerator(renderer); scene.add(new THREE.DirectionalLight(0xffffff,1.2).translateX(-1).translateY(2).translateZ(3));
+  const shape=new THREE.Shape(),h=.5,r=.24;
+  shape.moveTo(-h+r,-h);shape.lineTo(h-r,-h);shape.quadraticCurveTo(h,-h,h,-h+r);shape.lineTo(h,h-r);shape.quadraticCurveTo(h,h,h-r,h);
+  shape.lineTo(-h+r,h);shape.quadraticCurveTo(-h,h,-h,h-r);shape.lineTo(-h,-h+r);shape.quadraticCurveTo(-h,-h,-h+r,-h);
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:.16,bevelEnabled:true,bevelThickness:.07,bevelSize:.07,bevelSegments:8,curveSegments:24}); geo.translate(0,0,-.08);
+  const body=new THREE.MeshPhysicalMaterial({roughness:.28,clearcoat:1,clearcoatRoughness:.08,envMapIntensity:1.3});
+  const fc=document.createElement('canvas'); fc.width=fc.height=512;
+  const faceTex=new THREE.CanvasTexture(fc); faceTex.colorSpace=THREE.SRGBColorSpace; faceTex.anisotropy=8;
+  const faceMat=new THREE.MeshPhysicalMaterial({map:faceTex,transparent:true,roughness:.35,clearcoat:1,clearcoatRoughness:.1,emissive:0xffffff,emissiveMap:faceTex,emissiveIntensity:.22});
+  const face=new THREE.Mesh(new THREE.PlaneGeometry(.86,.86),faceMat); face.position.z=.155;
+  const loopMat=new THREE.MeshPhysicalMaterial({roughness:.3,metalness:.6});
+  const loop=new THREE.Mesh(new THREE.TorusGeometry(.07,.022,12,32),loopMat); loop.position.set(0,.6,0);
+  const tile=new THREE.Group(); tile.add(new THREE.Mesh(geo,body),face,loop); scene.add(tile);
+  const loopTop=new THREE.Vector3(0,.67,0);
+  const shade=(hex,k)=>{const c=new THREE.Color(hex);c.offsetHSL(0,0,k);return '#'+c.getHexString()};
+  const lum=hex=>{const c=new THREE.Color(hex);return .2126*c.r+.7152*c.g+.0722*c.b};
+  function drawFace(){ // the KREUU robot face, in the logo's gradient
+    const x=fc.getContext('2d'); x.clearRect(0,0,512,512);
+    const g=x.createLinearGradient(0,0,512,512); g.addColorStop(0,'#35C8FF'); g.addColorStop(.5,'#7657FF'); g.addColorStop(1,'#D94BFF');
+    x.fillStyle=g; x.beginPath(); if (x.roundRect) x.roundRect(10,10,492,492,130); else x.rect(10,10,492,492); x.fill();
+    x.fillStyle='#fff'; x.beginPath(); x.arc(186,236,36,0,Math.PI*2); x.arc(326,236,36,0,Math.PI*2); x.fill();
+    x.strokeStyle='#fff'; x.lineWidth=26; x.lineCap='round'; x.beginPath(); x.moveTo(176,330); x.quadraticCurveTo(256,400,336,330); x.stroke();
+    faceTex.needsUpdate=true;
+  }
+  {const {bg,bg2,ink,paper,tile:tc}=cfg.colors, s=el.style;
+   s.setProperty('--pd-bg',bg); s.setProperty('--pd-bg2',bg2); s.setProperty('--pd-ink',ink); s.setProperty('--pd-paper',paper); s.setProperty('--pd-tile',tc); s.setProperty('--pd-cord','#9BE8C0');
+   s.setProperty('--pd-qink','#D6F7B0');
+   body.color.set(tc); loopMat.color.set('#9BE8C0'); room.material.color.set(bg).multiplyScalar(.35); bounce.material.color.set('#2FA36B').multiplyScalar(.8);
+   scene.environment=pmrem.fromScene(env,.03).texture;}
+  let q=0; qText.textContent=questions[0].text; aText.textContent=cfg.answer; q$('[data-sr]').textContent=questions.map(x=>x.text).join(' ')+' '+cfg.answer;
+  let W=1,H=1,phone=false,pivot={x:0,y:0},L=0,amp=0,tileSize=80,widest=null,shrink=1;
+  const ink=n=>{const rg=document.createRange();rg.selectNodeContents(n);return rg.getBoundingClientRect()};
+  const tileSizeFor=()=>Math.min(phone?Math.min(W*.18,76):Math.min(Math.max(W*.075,84),136),H*.15)*cfg.tileScale;
+  const pivotY=()=>-H*(phone?2:1.1);
+  function measureAll(){const hr=el.getBoundingClientRect(),keep=qText.textContent;let l=1e9,rr=-1e9,t=1e9,b=-1e9;
+    const take=x=>{l=Math.min(l,x.left-hr.left);rr=Math.max(rr,x.right-hr.left);t=Math.min(t,x.top-hr.top);b=Math.max(b,x.bottom-hr.top)};
+    for(const x of questions){qText.textContent=x.text;take(ink(qText))} qText.textContent=keep; take(ink(aText)); widest={l,r:rr,t,b}}
+  function textBox(){ if(widest) return widest; shrink=1; el.style.setProperty('--pd-shrink',1);
+    for(let i=0;i<6;i++){ measureAll(); const ts=tileSizeFor(),py=pivotY(),Lt=widest.b+ts*1.05-py;
+      const need=Math.atan((Math.max(W/2-widest.l,widest.r-W/2)+(phone?12:26))/(widest.t-py));
+      const can=Math.asin(Math.min(.98,(W/2-ts*(phone?.5:.75))/Lt));
+      const foot=q$('.doors')||q$('.pd-foot'), floor=foot?foot.getBoundingClientRect().top-el.getBoundingClientRect().top-10:H-10, low=widest.b+ts*1.75;
+      if(need<=can&&low<=floor) break;
+      const kw=need>can?Math.tan(can)/Math.tan(need):1, kh=low>floor?Math.max(.5,(floor-ts*1.75-widest.t)/Math.max(1,widest.b-widest.t)):1;
+      shrink=Math.max(.5,shrink*Math.max(.6,Math.min(kw,kh))*.99); el.style.setProperty('--pd-shrink',shrink); if(shrink<=.5){measureAll();break} }
+    return widest }
+  function layout(){ W=el.clientWidth; H=el.clientHeight; if(!W||!H) return; phone=W<700; widest=null; renderer.setSize(W,H,false);
+    camera.left=0;camera.right=W;camera.top=0;camera.bottom=-H;camera.updateProjectionMatrix(); svg.setAttribute('viewBox','0 0 '+W+' '+H); fit(true) }
+  function fit(snap){ tileSize=tileSizeFor(); const tb=textBox(); pivot={x:W/2,y:pivotY()}; const Lt=tb.b+tileSize*1.05-pivot.y;
+    let a=Math.atan((Math.max(W/2-tb.l,tb.r-W/2)+(phone?12:26))/(tb.t-pivot.y));
+    a=Math.min(a,Math.asin(Math.min(.98,(W/2-tileSize*(phone?.5:.75))/Lt)));
+    L=snap||!L?Lt:L+(Lt-L)*.15; amp=snap||!amp?a:amp+(a-amp)*.15 }
+  new ResizeObserver(layout).observe(el);
+  const refit=()=>{widest=null;drawFace()}; document.fonts && document.fonts.addEventListener && document.fonts.addEventListener('loadingdone',refit);
+  let phase=0,kick=0,kickV=0,theta=0,omega=0,lastSide=1,dragging=null,hist=[];
+  function step(dt){ phase+=Math.PI*2*dt/(3.4/cfg.speed); const steady=REDUCED?0:amp*Math.sin(phase);
+    if(dragging){kick=dragging.theta-steady;kickV=0}else{kickV+=(-kick*9-kickV*1.6)*dt;kick+=kickV*dt}
+    const prev=theta; theta=Math.max(-1.2,Math.min(1.2,steady+kick)); omega=(theta-prev)/Math.max(1e-4,dt) }
+  function half(dx,dy,keepRight){ const pts=[[0,0],[W,0],[W,H],[0,H]],out=[],px=pivot.x,py=pivot.y;
+    const side=(x,y)=>(dx*(y-py)-dy*(x-px))*(keepRight?-1:1);
+    for(let i=0;i<4;i++){const a=pts[i],b=pts[(i+1)%4],sa=side(...a),sb=side(...b);if(sa>=0)out.push(a);
+      if((sa>=0)!==(sb>=0)){const t=sa/(sa-sb);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}
+    return out.length?'polygon('+out.map(([x,y])=>x.toFixed(1)+'px '+y.toFixed(1)+'px').join(',')+')':'polygon(0 0,0 0,0 0)' }
+  const local=e=>{const b=el.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top}};
+  grab.addEventListener('pointerdown',e=>{dragging={theta};hist=[];grab.setPointerCapture(e.pointerId)});
+  grab.addEventListener('pointermove',e=>{if(!dragging)return;const p=local(e);dragging.theta=Math.atan2(p.x-pivot.x,p.y-pivot.y);hist.push({t:performance.now(),a:dragging.theta});if(hist.length>6)hist.shift()});
+  const release=()=>{if(!dragging)return;const v=hist.length>1?(hist[hist.length-1].a-hist[0].a)/Math.max(.016,(hist[hist.length-1].t-hist[0].t)/1e3):0;dragging=null;kickV=Math.max(-6,Math.min(6,v))};
+  grab.addEventListener('pointerup',release); grab.addEventListener('pointercancel',release);
+  let lastHref='', visible=true, raf=0, last=performance.now();
+  new IntersectionObserver(([e])=>{visible=e.isIntersecting; if(visible&&!raf){last=performance.now(); raf=requestAnimationFrame(frame)}}).observe(el);
+  function frame(now){ raf=0; if(!visible) return; const dt=Math.min(.033,(now-last)/1e3); last=now;
+    if(W<2||H<2){ layout(); raf=requestAnimationFrame(frame); return; }
+    fit(false); step(dt);
+    const tx=pivot.x+Math.sin(theta)*L, ty=pivot.y+Math.cos(theta)*L;
+    tile.position.set(tx,-ty,0); tile.scale.setScalar(tileSize); tile.rotation.set(.1+omega*.03,-theta*.45+omega*.08,theta); tile.updateMatrixWorld();
+    const k=loopTop.clone().applyMatrix4(tile.matrixWorld), kx=k.x, ky=-k.y;
+    cord.setAttribute('x1',pivot.x);cord.setAttribute('y1',pivot.y);cord.setAttribute('x2',kx);cord.setAttribute('y2',ky);knotDot.setAttribute('cx',kx);knotDot.setAttribute('cy',ky);
+    const len=Math.hypot(kx-pivot.x,ky-pivot.y)||1, dx=(kx-pivot.x)/len, dy=(ky-pivot.y)/len, qClip=half(dx,dy,true);
+    lineQ.style.clipPath=qClip; lineA.style.clipPath=half(dx,dy,false); wipe.style.clipPath=qClip;
+    const side=Math.sign(omega);
+    if(side<0&&lastSide>0&&theta>amp*.55&&!dragging){ q=(q+1)%questions.length; qText.textContent=questions[q].text }
+    if(side) lastSide=side;
+    const href=theta>0?questions[q].link:cfg.answerLink; if(href!==lastHref){hit.setAttribute('href',href);lastHref=href}
+    shadow.style.width=shadow.style.height=tileSize*1.1+'px'; shadow.style.transform='translate('+(tx-tileSize*.27)+'px,'+(ty-tileSize*.13)+'px) rotate('+theta+'rad)';
+    grab.style.width=grab.style.height=tileSize*1.3+'px'; grab.style.transform='translate('+(tx-tileSize*.65)+'px,'+(ty-tileSize*.65)+'px)';
+    renderer.render(scene,camera); raf=requestAnimationFrame(frame) }
+  drawFace(); layout(); el.classList.add('pd-on');
+  document.fonts && document.fonts.ready.then(()=>{refit();layout()});
+  raf=requestAnimationFrame(frame);
+} catch(e){ console.warn('KREUU hero fallback:', e.message); const el=$('#hero'); el.classList.add('pd-still'); } }
+
+/* ===================== SETUP WIZARD ===================== */
+const OPT = {
+  apps:[['discord','Discord','Live now','now',true],['telegram','Telegram','Live now','now',true],['slack','Slack','Planned','later',false],['whatsapp','WhatsApp','When Meta’s rules allow','later',false]],
+  types:[['study','Study group','Revision, assignments, projects'],['startup','Startup or business team','Ideas, plans, early customers'],['hackathon','Hackathon team','Short deadlines, fast decisions'],['research','Research group','Literature, methods, findings'],['community','Community or organisation','Members, events, shared work'],['other','Something else','Any group with ideas to keep']],
+  personas:[['guide','🧭 Guide','Calm and clear, brings everyone along'],['challenger','⚔️ Challenger','Kindly finds the weak spots early'],['hype','🌻 Hype','Warm, encouraging, keeps the energy up'],['researcher','🔬 Researcher','Facts first, careful and structured'],['scribe','📝 Scribe','Quiet note-taker for decisions and tasks'],['coach','🎯 Coach','Keeps the group accountable to its goals'],['padi','🇳🇬 Naija Padi','Friendly Nigerian vibe, light Pidgin, still sharp']],
+  speak:[['smart','Jump in when it can help','Speaks up for open questions, when you’re stuck, and when you make a decision'],['mention','Only when mentioned','KREUU stays quiet until someone types @KREUU'],['decisions','When mentioned, and when it spots a decision','It also offers to log decisions it notices']],
+  helps:[['answer','Answer questions'],['research','Research and bring facts'],['summarise','Summarise and catch people up'],['decisions','Track decisions and action points'],['challenge','Challenge ideas kindly'],['organise','Help organise the project']]
+};
+const label = (list, id) => (list.find(x=>x[0]===id)||[])[1] || id;
+let S = Object.assign({name:'', email:'', app:'discord', group:'', type:'', persona:'', speak:'', helps:[], memory:true, v:0}, store.get('setup', {}));
+let lastStep = 1;
+function save(){ S.v = Date.now(); store.set('setup', S); }
+function opts(name, kind, items, sel, cols){
+  return '<fieldset style="border:0;margin:0;padding:0"><legend class="sr">'+esc(name)+'</legend><div class="options'+(cols===3?' three':'')+'">' + items.map(it => {
+    const [id,t,d] = it; const on = kind==='radio' ? sel===id : sel.includes(id);
+    return '<label class="opt '+kind+'"><input type="'+kind+'" name="'+name+'" value="'+id+'"'+(on?' checked':'')+'><span class="tick">'+check()+'</span><span><span class="t">'+esc(t)+'</span>'+(d?'<span class="d">'+esc(d)+'</span>':'')+'</span></label>';
+  }).join('') + '</div></fieldset>';
+}
+const STEPS = {
+  1: () => '<p class="kicker">Welcome</p><h1 class="display">Let’s bring KREUU to your group.</h1><p class="lede">Five quick steps. At the end you’ll get a private link that opens KREUU inside your chat app.</p><div class="note">This is a demo. Nothing you type here is stored or sent anywhere.</div>'
+    + '<div class="field"><label for="fName">Your name</label><input class="input" id="fName" maxlength="40" autocomplete="given-name" value="'+esc(S.name)+'" aria-describedby="fNameErr"><div class="error" id="fNameErr" aria-live="polite"></div></div>'
+    + '<div class="field"><label for="fEmail">Email</label><input class="input" id="fEmail" type="email" autocomplete="email" value="'+esc(S.email)+'" placeholder="you@example.com" aria-describedby="fEmailErr"><div class="error" id="fEmailErr" aria-live="polite"></div></div>',
+  2: () => '<h1 class="display">Where does your group talk?</h1><p class="lede">KREUU comes to your chat, not the other way round. Discord is live today; the team is bringing KREUU to more apps.</p>'
+    + '<fieldset style="border:0;margin:0;padding:0"><legend class="sr">Chat app</legend><div class="options">' + OPT.apps.map(([id,t,s,c,ok]) => '<label class="opt radio'+(ok?'':' off')+'"><input type="radio" name="app" value="'+id+'"'+(S.app===id?' checked':'')+(ok?'':' disabled')+'><span class="tick">'+check()+'</span><span><span class="t">'+t+'</span><span class="status '+c+'">'+s+'</span></span></label>').join('') + '</div></fieldset><div class="error" id="stepErr" aria-live="polite"></div>',
+  3: () => '<h1 class="display">Tell us about your group.</h1><p class="lede">KREUU uses this to introduce itself properly.</p>'
+    + '<div class="field"><label for="fGroup">Group name</label><input class="input" id="fGroup" maxlength="40" value="'+esc(S.group)+'" placeholder="e.g. Final year crew" aria-describedby="fGroupErr"><div class="error" id="fGroupErr" aria-live="polite"></div></div>'
+    + '<p class="ob-sub" id="typeLab">What kind of group is it?</p>' + opts('type','radio',OPT.types,S.type) + '<div class="error" id="stepErr" aria-live="polite"></div>',
+  4: () => '<h1 class="display">Shape your KREUU.</h1><p class="lede">Every group is different. Choose how KREUU should sound, when it should speak and what it should help with.</p>'
+    + '<p class="ob-sub">Personality</p>' + opts('persona','radio',OPT.personas,S.persona,3)
+    + '<p class="ob-sub">When should it speak?</p>' + opts('speak','radio',OPT.speak,S.speak)
+    + '<p class="ob-sub">What should it help with?</p>' + opts('helps','checkbox',OPT.helps.map(([a,b])=>[a,b,'']),S.helps)
+    + '<p class="ob-sub">Memory</p><label class="opt checkbox" style="max-width:100%"><input type="checkbox" id="fMemory"'+(S.memory?' checked':'')+'><span class="tick">'+check()+'</span><span><span class="t">Remember decisions and action points for this group</span><span class="d">Kept for this group only. Admins can ask KREUU to forget at any time.</span></span></label>'
+    + '<div class="error" id="stepErr" aria-live="polite"></div>',
+  5: () => { const rows=[['You',S.name+(S.email?' ('+S.email+')':''),1],['Chat app',label(OPT.apps,S.app),2],['Group',S.group+', '+label(OPT.types,S.type).toLowerCase(),3],['Personality',label(OPT.personas,S.persona),4],['Speaks',label(OPT.speak,S.speak),4],['Helps with',S.helps.map(h=>label(OPT.helps,h).toLowerCase()).join(', '),4],['Memory',S.memory?'Keeps decisions and action points':'Doesn’t keep a record',4]];
+    return '<h1 class="display">Here’s your KREUU.</h1><p class="lede">Check everything before we create your link.</p><div class="review"><dl>' + rows.map(([k,v,s]) => '<div class="row"><dt>'+k+'</dt><dd>'+esc(v||'Not set')+'</dd><button type="button" class="edit" data-goto="'+s+'" aria-label="Edit '+k.toLowerCase()+'">Edit</button></div>').join('') + '</dl></div>'; },
+  6: () => '<svg class="portal" viewBox="0 0 140 140" aria-hidden="true"><circle class="ring" cx="70" cy="70" r="64"/><g class="core"><circle cx="70" cy="70" r="40" fill="url(#portalGrad)"/><use href="#robot-mini" x="46" y="44" width="48" height="48"/></g></svg>'
+    + '<h1 class="display">Your KREUU is ready, '+esc(S.name.split(' ')[0]||'friend')+'.</h1><p class="lede">This private link opens a chat with KREUU inside Discord. Say hello, then add it to '+esc(S.group||'your group')+'.</p>'
+    + '<div class="linkbox"><code id="theLink">'+esc(S.link||linkFor())+'</code><button type="button" id="copyLink">Copy</button></div>'+(S.link&&/^https:/.test(S.link)?'<p class="muted" style="font-size:.86rem">Opens your KREUU page: add it to '+(S.app==='telegram'?'Telegram':'Discord')+' in one tap, and watch it connect live.</p>':'<p class="muted" style="font-size:.86rem">Demo link: in the real product it opens Discord. Here, it opens our simulation.</p>')
+};
+function linkFor(){ let h=0; const s=(S.name+S.group).toLowerCase(); for (const c of s) h=(h*31+c.charCodeAt(0))>>>0; return 'kreuu.org/connect/discord/'+h.toString(36).toUpperCase().slice(0,6).padEnd(6,'K'); }
+function err(id,msg,el){ const e=$('#'+id); if(e) e.textContent=msg; if(el){ el.setAttribute('aria-invalid', String(!!msg)); if(msg) el.focus(); } return !msg; }
+function validate(n){
+  if (n===1){ const nm=$('#fName'), em=$('#fEmail'); S.name=nm.value.trim(); S.email=em.value.trim();
+    const a = err('fNameErr', S.name.length<2?'Enter your name (at least 2 characters).':'', nm);
+    const b = err('fEmailErr', !S.email?'Enter your email address.':!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(S.email)?'Enter an email address like name@example.com.':'', a?em:null);
+    return a && b; }
+  if (n===2){ const v=($('input[name=app]:checked')||{}).value; S.app=v||''; return err('stepErr', v?'':'Choose Discord or Telegram to continue. More apps are coming soon.'); }
+  if (n===3){ const g=$('#fGroup'); S.group=g.value.trim(); S.type=($('input[name=type]:checked')||{}).value||'';
+    const a = err('fGroupErr', S.group.length<2?'Enter your group’s name (at least 2 characters).':'', g);
+    return a && err('stepErr', S.type?'':'Choose the kind of group.'); }
+  if (n===4){ S.persona=($('input[name=persona]:checked')||{}).value||''; S.speak=($('input[name=speak]:checked')||{}).value||''; S.helps=$$('input[name=helps]:checked').map(i=>i.value); S.memory=$('#fMemory').checked;
+    return err('stepErr', !S.persona?'Choose a personality for KREUU.':!S.speak?'Choose when KREUU should speak.':!S.helps.length?'Choose at least one thing KREUU should help with.':''); }
+  return true;
+}
+function firstIncomplete(){ return !(S.name&&S.email)?1:!S.app?2:!(S.group&&S.type)?3:!(S.persona&&S.speak&&S.helps.length)?4:6; }
+function renderStep(n){
+  n = Math.max(1, Math.min(6, n)); const fi = firstIncomplete(); if (n > fi) n = fi;
+  const nav = n===6 ? '<div class="ob-nav"><button type="button" class="btn btn-ghost" data-goto="5">Back</button><a class="btn btn-primary" href="#/demo" id="openApp">Open in Discord</a></div>'
+    : '<div class="ob-nav">'+(n>1?'<button type="button" class="btn btn-ghost" data-goto="'+(n-1)+'">Back</button>':'<span></span>')+'<button type="submit" class="btn btn-primary">'+(n===5?'Create my link':'Continue')+'</button></div>';
+  const stageEl = $('#obStage');
+  stageEl.innerHTML = '<form class="ob-step'+(n<lastStep?' back':'')+'" id="obForm" novalidate>' + STEPS[n]() + nav + '</form>';
+  lastStep = n;
+  $('#obCount').textContent = 'Step '+n+' of 6'; $('#obBar').style.width = (n/6*100)+'%'; $('.ob-bar').setAttribute('aria-valuenow', n);
+  $('#obForm').addEventListener('submit', async e => { e.preventDefault(); if (!validate(n)) return; save();
+    if (n===5){ const b=$('#obForm button[type=submit]'); b.disabled=true; b.textContent='Creating your link…';
+      try { const res = await api('/api/v1/setups', {name:S.name,email:S.email,app:S.app,group_name:S.group,group_type:S.type,persona:S.persona,speak:S.speak,helps:S.helps,memory:S.memory});
+        S.link = res.link || ''; S.setupId = res.setup_id || ''; save(); }
+      catch(err){ toast(esc(err.message)); b.disabled=false; b.textContent='Create my link'; return; } }
+    location.hash = '#/get-started?step='+(n+1); });
+  $('#obForm').addEventListener('change', () => { const e=$('#stepErr'); if (e) e.textContent=''; });
+  $$('[data-goto]', stageEl).forEach(b => b.addEventListener('click', () => location.hash = '#/get-started?step='+b.dataset.goto));
+  const cp = $('#copyLink'); if (cp) cp.addEventListener('click', () => { const t=$('#theLink').textContent; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>toast(/^https:/.test(t)?'Link copied. Share it with whoever manages your group.':'Link copied. <b>It’s a demo link</b>, so it only works on this site.')).catch(()=>toast('Couldn’t copy automatically. Select the link and copy it.')); });
+  const oa = $('#openApp'); if (oa){ if (S.link && /^https:\/\//.test(S.link)){ oa.href=S.link; oa.target='_blank'; oa.rel='noopener'; oa.textContent='Add KREUU to '+(S.app==='telegram'?'Telegram':'Discord'); } else oa.addEventListener('click', () => { demo.reset = true; }); }
+  const h1 = $('h1', stageEl); if (h1){ h1.setAttribute('tabindex','-1'); setTimeout(()=>h1.focus({preventScroll:true}), 30); }
+  window.scrollTo({top:0, behavior: reduce?'auto':'smooth'});
+}
+
+/* ===================== DEMO: simulated Discord ===================== */
+const P = {
+  amara:{n:'Dami',i:'DA',c:'#DCEBC8',r:'Group lead'}, tunde:{n:'Michael',i:'MI',c:'#F3E2D3',r:'Field interviews'},
+  chidi:{n:'Promise',i:'PR',c:'#E6E0F5',r:'Literature review'}, ife:{n:'Beryl',i:'BE',c:'#D9F2EE',r:'Analysis'},
+  you:{n:'You',i:'YO',c:'#FFF2C2',r:'Question design'}, kreuu:{n:'KREUU',ai:true,r:'AI teammate, powered by Claude'}
+};
+const demo = {stage:'dm', msgs:{dm:[], group:[]}, v:-1, reset:false};
+let mIdx = 0;
+function who(){ const n=(S.name||'You').split(' ')[0]; P.you.n=n; P.you.i=n.slice(0,2).toUpperCase(); return n; }
+function group(){ return S.group || 'Final year crew'; }
+function avSmall(k){ return P[k].ai ? '<span class="av ai" style="width:24px;height:24px"><svg><use href="#robot-mini"/></svg></span>' : '<span class="av" style="width:24px;height:24px;font-size:.6rem;background:'+P[k].c+'">'+esc(P[k].i)+'</span>'; }
+function av(k){ return P[k].ai ? robotAv() : '<span class="av" style="background:'+P[k].c+'">'+esc(P[k].i)+'</span>'; }
+function fmt(x){ return x.replace(/@(KREUU|[A-Z][a-z]+)\b/g, (m,n) => (n==='KREUU'||Object.values(P).some(p=>p.n===n)) ? '<span class="mention">@'+n+'</span>' : m); }
+function msgHTML(m, isNew){
+  if (m.sys) return '<div class="sys">'+m.x+'</div>';
+  const p = P[m.a];
+  return '<div class="msg'+(p.ai?' ai':'')+(isNew?' new':'')+'" id="'+m.id+'">'+av(m.a)+'<div><div class="hd"><span class="nm">'+esc(p.n)+'</span>'+(p.ai?'<span class="ai-badge">AI</span>':'')+'<span class="tm">'+esc(m.t)+'</span></div><div class="bd">'+(m.raw?m.x:fmt(esc(m.x)))+'</div>'+(m.logged?'<span class="logged">'+check()+' '+esc(m.logged)+'</span>':'')+(m.demo?'<div class="demo-tag">Demo response, scripted</div>':'')+'</div></div>';
+}
+const DECISIONS = [
+  {id:'d1',t:'Topic: mobile money among informal traders',by:'amara',when:'Mon',src:'g1'},
+  {id:'d2',t:'Method: online survey',by:'amara',when:'Mon',src:'g4',old:true,rep:'d3'},
+  {id:'d3',t:'Method: 8 in-person interviews',by:'amara',when:'Wed',src:'g7'},
+  {id:'d4',t:'Full draft due Friday',by:'amara',when:'Mon',src:'g1'}
+];
+const ACTIONS = [
+  {id:'a1',t:'Draft the interview questions',own:'you',due:'Thursday'},
+  {id:'a2',t:'Run the Balogun interviews',own:'tunde',due:'Saturday'},
+  {id:'a3',t:'Literature review, CBN reports',own:'chidi',due:'Thursday'}
+];
+function seedGroup(){
+  const you = who();
+  return [
+    {id:'g1',a:'amara',t:'Mon 10:02',x:'Okay team, the brief says 2,500 words on how informal traders use mobile money. Full draft due Friday.'},
+    {id:'g2',a:'chidi',t:'Mon 10:06',x:'I’ll start the literature review. There are a few CBN reports we can cite.'},
+    {id:'g3',a:'tunde',t:'Mon 10:11',x:'For data, let’s do an online survey. Google Forms, shared in the market WhatsApp groups.'},
+    {id:'g4',a:'amara',t:'Mon 10:14',x:'Fine, online survey it is.'},
+    {id:'g5',a:'ife',t:'Tue 18:40',x:'Survey has 6 responses after a day. Most traders don’t fill in forms.'},
+    {id:'g6',a:'you',t:'Tue 18:52',x:'What if we just go and talk to them?'},
+    {id:'g7',a:'amara',t:'Wed 09:15',x:'Let’s switch. Final answer: we drop the online survey and interview traders in person instead.'},
+    {id:'g8',a:'tunde',t:'Wed 09:18',x:'Agreed. 8 interviews, I’ll take the Balogun ones.'},
+    {id:'g9',a:'amara',t:'Wed 09:20',x:'@'+you+' can you draft the interview questions by Thursday?'}
+  ];
+}
+function personaLine(){
+  return S.persona==='challenger' ? 'I’ll keep asking the hard questions, kindly.' : (S.persona==='warm'||S.persona==='hype'||S.persona==='padi') ? 'Happy to be here. Let’s make this the easiest project you’ve done.' : 'I’ll keep things clear and make sure no one gets left behind.';
+}
+function setSteps(n){ $$('#demoSteps li').forEach(li => { const s=+li.dataset.s; li.className = s<n?'done':s===n?'now':''; if (s===n) li.setAttribute('aria-current','step'); else li.removeAttribute('aria-current'); }); }
+function renderRail(){
+  const g = group(); const initials = g.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+  $('#rail').innerHTML = '<button class="dm" data-go="dm" aria-label="Direct message with KREUU" aria-current="'+(demo.stage==='dm')+'"><svg width="26" height="26"><use href="#robot-mini"/></svg></button><span class="sep" aria-hidden="true"></span>'
+    + '<button data-go="group" aria-label="'+esc(g)+' server" aria-current="'+(demo.stage==='group')+'"'+(demo.joined?' class="new"':'')+'>'+esc(initials)+'</button><button data-go="other" aria-label="Study buddies server">SB</button>';
+  $$('#rail button').forEach(b => b.addEventListener('click', () => {
+    const go=b.dataset.go;
+    if (go==='dm') show('dm');
+    else if (go==='group'){ if (demo.joined) show('group'); else { toast('Add KREUU to <b>'+esc(group())+'</b> first, using the button in KREUU’s message.'); } }
+    else toast('In this demo, KREUU joins one server. <b>Pick '+esc(group())+'</b> when you add it.');
+    closeSide();
+  }));
+}
+function renderChan(){
+  if (demo.stage==='dm'){
+    $('#chanHead').textContent='Direct messages';
+    $('#chanList').innerHTML='<li class="grp">Direct messages</li><li><button aria-current="true">'+robotAv()+'KREUU</button></li><li><button data-x>'+'<span class="av" style="background:#DCEBC8;width:24px;height:24px;font-size:.6rem">DA</span>Dami</button></li>';
+  } else {
+    $('#chanHead').textContent=group();
+    $('#chanList').innerHTML='<li class="grp">Text channels</li><li><button data-x><span class="h">#</span>general<span class="unread" aria-label="unread"></span></button></li><li><button aria-current="true"><span class="h">#</span>project-plan</button></li><li class="grp">Members, 6</li>'
+      + ['amara','tunde','chidi','ife','you','kreuu'].map(k=>'<li><button data-x>'+avSmall(k)+esc(P[k].n)+(P[k].ai?' <span class="ai-badge">AI</span>':'')+'</button></li>').join('');
+  }
+  $$('#chanList button[data-x]').forEach(b => b.addEventListener('click', () => toast('This demo focuses on '+(demo.stage==='dm'?'your chat with KREUU.':'<b>#project-plan</b>.'))));
+  $('#meName').textContent = who(); $('#meAv').textContent = P.you.i;
+}
+function renderFeed(){
+  const list = demo.msgs[demo.stage];
+  $('#feed').innerHTML = (demo.stage==='group'?'<div class="day">This week in #project-plan</div>':'<div class="day">Today</div>') + list.map(m=>msgHTML(m)).join('');
+  bindInline(); const f=$('#feed'); f.scrollTop=f.scrollHeight;
+}
+function renderCtx(){
+  const dBtn = d => '<li><button class="dbtn'+(d.old?' old':'')+'" data-src="'+d.src+'"><span class="dot"></span><span><span class="t">'+esc(d.t)+'</span><span class="m">'+esc(P[d.by].n)+', '+d.when+'</span>'+(d.old?'<span class="rep">Replaced by: '+esc(DECISIONS.find(x=>x.id===d.rep).t)+'</span>':'')+'</span></button></li>';
+  $('#decNow').innerHTML = S.memory===false ? '<li style="font-size:.85rem;color:#8E8BB6">Memory is off for this group, so KREUU isn’t keeping decisions. You can turn it on in setup.</li>' : DECISIONS.filter(d=>!d.old).map(dBtn).join('');
+  $('#decOld').innerHTML = S.memory===false ? '' : DECISIONS.filter(d=>d.old).map(dBtn).join('');
+  $('#actions').innerHTML = ACTIONS.map(a => '<li id="'+a.id+'-li"><input type="checkbox" id="'+a.id+'"><label for="'+a.id+'"><span class="txt">'+esc(a.t)+'</span><span class="own">'+esc(P[a.own].n)+', due '+a.due+'</span></label></li>').join('');
+  $('#settingsList').innerHTML = [['Personality',label(OPT.personas,S.persona||'guide')],['Speaks',label(OPT.speak,S.speak||'smart')],['Helps with',(S.helps.length?S.helps:['answer','summarise','decisions']).map(h=>label(OPT.helps,h)).join(', ')],['Memory',S.memory===false?'Off':'Decisions and action points, this group only']].map(([k,v])=>'<li><b>'+k+'</b>'+esc(v)+'</li>').join('') + '<li><a href="#/get-started?step=4" style="color:var(--leaf)">Change in setup</a></li>';
+  $$('.dbtn').forEach(b => b.addEventListener('click', () => jumpTo(b.dataset.src)));
+  $$('#actions input').forEach(i => i.addEventListener('change', () => { $('#'+i.id+'-li').classList.toggle('done', i.checked); toast(i.checked ? 'Marked as done.' : 'Marked as open.'); }));
+}
+function hintHTML(){
+  if (demo.stage==='dm') return 'Tip: use the button in KREUU’s message to add it to <b style="color:#D9D5FF">&nbsp;'+esc(group())+'</b>.';
+  return 'Try: ' + ['@KREUU catch me up','@KREUU what did we decide?','@KREUU challenge this plan','@KREUU summarise'].map(t=>'<button type="button" data-try="'+t+'">'+t+'</button>').join('');
+}
+function show(stage){
+  demo.stage = stage;
+  const app = $('#app'); app.classList.toggle('no-ctx', stage!=='group');
+  $('#mainTitle').textContent = stage==='dm' ? 'KREUU' : '#project-plan';
+  $('#mainSub').textContent = stage==='dm' ? 'Your private chat, opened from your link' : group()+', 6 members including KREUU';
+  $('#msgInput').placeholder = stage==='dm' ? 'Message KREUU' : 'Message #project-plan, or type @ to mention';
+  $('#msgLabel').textContent = stage==='dm' ? 'Message KREUU' : 'Message #project-plan';
+  $('#hint').innerHTML = hintHTML(); $$('#hint [data-try]').forEach(b => b.addEventListener('click', () => { const ta=$('#msgInput'); ta.value=b.dataset.try; syncSend(); ta.focus(); }));
+  renderRail(); renderChan(); renderFeed();
+  if (stage==='group') renderCtx();
+  setSteps(stage==='dm' ? 1 : 3);
+}
+function stamp(){ const d=new Date(); return 'Today '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+function kreuuSays(list, items, done){
+  let i = 0;
+  const next = () => {
+    if (i >= items.length){ done && done(); return; }
+    const feed=$('#feed'), tid='ty'+Date.now();
+    if (demo.stage === items[i].stage){ feed.insertAdjacentHTML('beforeend','<div class="msg new" id="'+tid+'">'+robotAv()+'<div><div class="hd"><span class="nm">KREUU</span><span class="ai-badge">AI</span></div><div class="typing" aria-label="KREUU is typing"><i></i><i></i><i></i></div></div></div>'); feed.scrollTop=feed.scrollHeight; }
+    setTimeout(() => {
+      const t=document.getElementById(tid); if (t) t.remove();
+      const m = Object.assign({id:'k'+Date.now()+i, a:'kreuu', t:stamp(), raw:true}, items[i].m); list.push(m);
+      if (demo.stage === items[i].stage){ feed.insertAdjacentHTML('beforeend', msgHTML(m, true)); bindInline(); feed.scrollTop=feed.scrollHeight; }
+      i++; next();
+    }, reduce ? 250 : (items[i].delay || 1100));
+  };
+  next();
+}
+function startDM(){
+  const n = who(), g = group();
+  demo.msgs = {dm:[], group:[]}; demo.joined = false;
+  show('dm');
+  const settings = '<div class="card"><b>Your setup</b><br>Group: '+esc(g)+'<br>Personality: '+esc(label(OPT.personas,S.persona||'guide'))+'<br>Speaks: '+esc(label(OPT.speak,S.speak||'smart'))+'<br>Helps with: '+esc((S.helps.length?S.helps:['answer','summarise','decisions']).map(h=>label(OPT.helps,h).toLowerCase()).join(', '))+'<br>Memory: '+(S.memory===false?'off':'decisions and action points, for this group only')+'</div>';
+  kreuuSays(demo.msgs.dm, [
+    {stage:'dm', delay:900, m:{x:'Hi '+esc(n)+', I’m KREUU. Your link brought your setup with it, so I already know how your group wants me to work. '+esc(personaLine())}},
+    {stage:'dm', delay:1300, m:{x:'Here’s what you chose:'+settings}},
+    {stage:'dm', delay:1300, m:{x:'Last step: add me to <b>'+esc(g)+'</b>. Once I’m in, anyone can mention @KREUU and I’ll start keeping your decisions.<div class="actions-row"><button class="btn btn-lime btn-small" type="button" data-act="add">Add KREUU to a server</button><a class="btn btn-ghost-night btn-small" href="#/get-started?step=4">Change my setup</a></div>'}}
+  ]);
+}
+function bindInline(){ $$('#feed [data-act="add"]').forEach(b => { if (b.dataset.bound) return; b.dataset.bound='1'; b.addEventListener('click', openModal); }); }
+function openModal(){
+  const g = group();
+  $('#srvList').innerHTML = '<label><input type="radio" name="srv" value="group" checked><span class="si">'+esc(g.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase())+'</span><span><b>'+esc(g)+'</b><br><span class="muted" style="font-size:.82rem">You’re an admin</span></span></label><label><input type="radio" name="srv" value="other"><span class="si">SB</span><span><b>Study buddies</b><br><span class="muted" style="font-size:.82rem">You’re a member</span></span></label>';
+  $('#modal').classList.add('open'); setSteps(2);
+  setTimeout(()=>$('#modalAdd').focus(), 50);
+}
+function closeModal(){ $('#modal').classList.remove('open'); if (!demo.joined) setSteps(1); }
+$('#modalCancel').addEventListener('click', closeModal);
+$('#modal').addEventListener('keydown', e => { if (e.key==='Escape') closeModal(); });
+$('#modalAdd').addEventListener('click', () => {
+  const v = ($('input[name=srv]:checked')||{}).value;
+  if (v !== 'group'){ toast('You need admin rights to add KREUU to <b>Study buddies</b>. Pick '+esc(group())+'.'); return; }
+  $('#modal').classList.remove('open');
+  demo.joined = true;
+  demo.msgs.group = seedGroup().concat([{sys:true, x:'KREUU joined '+esc(group())+'. Welcome it in.'}]);
+  demo.msgs.dm.push({id:'kdone', a:'kreuu', t:stamp(), raw:true, x:'I’m in! See you in <b>#project-plan</b>.'});
+  show('group');
+  toast('<b>KREUU joined '+esc(group())+'.</b>');
+  kreuuSays(demo.msgs.group, [
+    {stage:'group', delay:1200, m:{x:'Hello, '+esc(group())+'. I’m KREUU, your group’s AI teammate. Mention @KREUU any time. '+esc(personaLine())}},
+    {stage:'group', delay:1500, m:{x: S.memory===false ? 'Memory is off for this group, so I won’t keep a record of decisions. You can switch it on in setup.' : 'I read the recent messages in this channel and found <b>3 decisions</b> and <b>3 action points</b>, including one plan that was replaced. They’re in the Decisions panel. Confirm or correct them any time.', logged: S.memory===false ? '' : 'Decisions found: 3'}}
+  ]);
+});
+
+function reply(text){
+  const q = text.toLowerCase(); const ch = S.persona==='challenger', warm = (S.persona==='warm'||S.persona==='hype'||S.persona==='padi');
+  const open = ch ? 'Straight to it. ' : warm ? 'Of course! ' : '';
+  if (/summar/.test(q)) return open+'Here’s where the group stands:<ul><li>Topic: mobile money among informal traders (Dami, Mon).</li><li>Method: 8 in-person interviews, which replaced the online survey on Wed.</li><li>Open: interview questions ('+esc(who())+', Thu), Balogun interviews (Michael, Sat), literature review (Promise, Thu).</li><li>Full draft due Friday.</li></ul>';
+  if (/decid|decision|method|pick|agree/.test(q)) return open+(S.memory===false?'Memory is off for this group, so I’m not keeping decisions. From the recent messages: the group switched from an online survey to 8 in-person interviews on Wednesday.':'Confirmed decisions in '+esc(group())+':<ul><li>Topic: mobile money among informal traders</li><li>Method: 8 in-person interviews (replaced the online survey)</li><li>Full draft due Friday</li></ul>Select any of them in the Decisions panel to jump to where it was made.');
+  if (/catch|missed|joined|up to speed/.test(q)) return (warm?'Welcome back! ':'')+'Quick catch-up: the group is writing 2,500 words on mobile money among traders. The online survey got 6 responses, so on Wednesday Dami switched to 8 in-person interviews. You’re drafting the interview questions for Thursday.';
+  if (/challenge|risk|weak|poke/.test(q)) return (ch?'Glad you asked. ':'')+'Two risks with the current plan:<ul><li>8 interviews from one market may not represent “informal traders” in general. Consider 2 from a second market.</li><li>Interviews end Saturday but the draft is due Friday. Either the deadline moves or interviews start Thursday.</li></ul>Want me to log either as an open question?';
+  return 'I can catch you up, list the group’s decisions, summarise, or challenge a plan. In this demo, try one of those.';
+}
+function send(text){
+  const list = demo.msgs[demo.stage];
+  const m = {id:'u'+Date.now(), a:'you', t:stamp(), x:text}; list.push(m);
+  $('#feed').insertAdjacentHTML('beforeend', msgHTML(m, true)); const f=$('#feed'); f.scrollTop=f.scrollHeight;
+  if (demo.stage==='dm') kreuuSays(list, [{stage:'dm', delay:1000, m:{x: demo.joined ? 'I’m already in '+esc(group())+'. Head to #project-plan and mention @KREUU there.' : 'I work best inside your group chat, where I can see the conversation. Use the button above to add me to '+esc(group())+'.', demo:true}}]);
+  else if (/@kreuu/i.test(text)) kreuuSays(list, [{stage:'group', delay:1300, m:{x: reply(text), demo:true}}]);
+}
+function jumpTo(id){ const el=document.getElementById(id); if(!el) return; closeCtx(); el.scrollIntoView({behavior: reduce?'auto':'smooth', block:'center'}); el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'), 1800); }
+function selectTab(k){ ['d','a','s'].forEach(x => { const t=$('#tab-'+x), p=$('#panel-'+x), on=x===k; t.setAttribute('aria-selected',on); t.tabIndex=on?0:-1; p.hidden=!on; }); }
+$$('.tabs [role=tab]').forEach((t,i,all) => { t.addEventListener('click', () => selectTab(t.id.slice(-1))); t.addEventListener('keydown', e => { if(e.key==='ArrowRight'||e.key==='ArrowLeft'){ const n=all[(i+(e.key==='ArrowRight'?1:-1)+all.length)%all.length]; selectTab(n.id.slice(-1)); n.focus(); } }); });
+function closeCtx(){ $('#ctx').classList.remove('open'); $('#toggleCtx').setAttribute('aria-expanded','false'); }
+function closeSide(){ $('#app').classList.remove('side-open'); $('#toggleSide').setAttribute('aria-expanded','false'); }
+$('#toggleCtx').addEventListener('click', () => { const o=$('#ctx').classList.toggle('open'); $('#toggleCtx').setAttribute('aria-expanded',o); });
+$('#toggleSide').addEventListener('click', () => { const o=$('#app').classList.toggle('side-open'); $('#toggleSide').setAttribute('aria-expanded',o); });
+
+/* composer + mentions */
+const ta = $('#msgInput');
+function mentionOptions(f){ return ['kreuu','amara','tunde','chidi','ife'].filter(k => P[k].n.toLowerCase().startsWith(f.toLowerCase())); }
+function token(){ const b=ta.value.slice(0, ta.selectionStart).match(/@(\w*)$/); return b ? b[1] : null; }
+function showMentions(f){ if (demo.stage!=='group'){ hideMentions(); return; } const pop=$('#mentionPop'), o=mentionOptions(f); if(!o.length){ hideMentions(); return; }
+  mIdx=Math.min(mIdx,o.length-1);
+  pop.innerHTML=o.map((k,i)=>'<div role="option" id="mo-'+k+'" data-k="'+k+'" aria-selected="'+(i===mIdx)+'">'+av(k)+esc(P[k].n)+'<small>'+(P[k].ai?'AI teammate':esc(P[k].r))+'</small></div>').join('');
+  pop.classList.add('open'); ta.setAttribute('aria-expanded','true'); ta.setAttribute('aria-activedescendant','mo-'+o[mIdx]);
+  $$('[role=option]',pop).forEach(el => el.addEventListener('mousedown', e => { e.preventDefault(); insertMention(el.dataset.k); })); }
+function hideMentions(){ $('#mentionPop').classList.remove('open'); ta.setAttribute('aria-expanded','false'); ta.removeAttribute('aria-activedescendant'); mIdx=0; }
+function insertMention(k){ const pos=ta.selectionStart; const before=ta.value.slice(0,pos).replace(/@\w*$/,'@'+P[k].n+' '); ta.value=before+ta.value.slice(pos); ta.selectionStart=ta.selectionEnd=before.length; hideMentions(); ta.focus(); syncSend(); }
+function syncSend(){ $('#sendBtn').disabled=!ta.value.trim(); ta.style.height='auto'; ta.style.height=Math.min(ta.scrollHeight,140)+'px'; }
+ta.addEventListener('input', () => { syncSend(); const t=token(); t===null ? hideMentions() : showMentions(t); });
+ta.addEventListener('keydown', e => {
+  const open=$('#mentionPop').classList.contains('open');
+  if (open && (e.key==='ArrowDown'||e.key==='ArrowUp')){ e.preventDefault(); const n=mentionOptions(token()||'').length; mIdx=(mIdx+(e.key==='ArrowDown'?1:-1)+n)%n; showMentions(token()||''); return; }
+  if (open && (e.key==='Enter'||e.key==='Tab')){ e.preventDefault(); insertMention(mentionOptions(token()||'')[mIdx]); return; }
+  if (open && e.key==='Escape'){ hideMentions(); return; }
+  if (e.key==='Enter' && !e.shiftKey){ e.preventDefault(); $('#composer').requestSubmit(); }
+});
+ta.addEventListener('blur', () => setTimeout(hideMentions, 120));
+$('#composer').addEventListener('submit', e => { e.preventDefault(); const v=ta.value.trim(); if(!v) return; send(v); ta.value=''; syncSend(); });
+
+function openDemo(){
+  S = Object.assign(S, store.get('setup', {}));
+  if (demo.reset || demo.v !== S.v){ demo.reset=false; demo.v=S.v; startDM(); }
+  else show(demo.stage);
+  $('#demoLede').textContent = S.group ? 'Your private link opened a chat with KREUU inside Discord. Meet it, add it to '+S.group+', then mention @KREUU and see what it keeps.' : 'This is what happens after setup: your private link opens a chat with KREUU inside Discord. Meet it, add it to your group, then mention @KREUU and see what it keeps.';
+}
+
+
+/* ===================== Interactive starfield =====================
+   Slow drifting stars with parallax; stars near the pointer brighten and join
+   into a small constellation; a click scatters sparks; the occasional shooting star. */
+function starfield(host, opts={}){
+  const cv=document.createElement('canvas'); cv.className='starfield'; cv.setAttribute('aria-hidden','true'); host.prepend(cv);
+  const ctx=cv.getContext('2d'); const pointerHost=opts.pointerHost||host;
+  const palette=opts.palette||['#FFFFFF','#E9E3FF','#D7F5FF','#F6D9FF'];
+  let W=0,H=0,dpr=Math.min(devicePixelRatio||1,2),stars=[],sparks=[],shoot=null,vis=false,raf=0,last=0,nextShoot=3+Math.random()*6;
+  const m={x:-999,y:-999,tx:0,ty:0,on:false};
+  function make(){ const n=Math.min(opts.max||220, Math.round(W*H/(opts.density||5200)));
+    stars=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,z:.25+Math.random()*.75,r:.4+Math.random()*1.3,p:Math.random()*6.28,s:.6+Math.random()*1.6,c:palette[(Math.random()*palette.length)|0]})); }
+  function size(){ const b=host.getBoundingClientRect(); W=Math.max(1,b.width); H=Math.max(1,b.height); cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); make(); draw(0); }
+  function draw(t){
+    ctx.clearRect(0,0,W,H);
+    m.tx+=((m.on?(m.x-W/2):0)-m.tx)*.06; m.ty+=((m.on?(m.y-H/2):0)-m.ty)*.06;
+    const near=[];
+    for(const s of stars){
+      const px=s.x-m.tx*.03*s.z, py=s.y-m.ty*.03*s.z;
+      const dx=px-m.x, dy=py-m.y, d=Math.hypot(dx,dy), close=m.on&&d<140?1-d/140:0;
+      const a=(.35+.65*(.5+.5*Math.sin(t*.0012*s.s+s.p)))*s.z;
+      const r=s.r*(1+close*1.8);
+      ctx.globalAlpha=Math.min(1,a+close*.6); ctx.fillStyle=s.c; ctx.beginPath(); ctx.arc(px,py,r,0,6.283); ctx.fill();
+      if(close>.15){ near.push([px,py,close]); if(r>1.6){ ctx.globalAlpha=close*.35; ctx.beginPath(); ctx.arc(px,py,r*3.2,0,6.283); ctx.fill(); } }
+    }
+    if(near.length>1){ ctx.lineWidth=1; for(let i=0;i<near.length;i++){ for(let j=i+1;j<near.length;j++){ const a=near[i],b=near[j],d=Math.hypot(a[0]-b[0],a[1]-b[1]); if(d<110){ ctx.globalAlpha=Math.min(a[2],b[2])*.55*(1-d/110); ctx.strokeStyle=opts.line||'#C9BFFF'; ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(b[0],b[1]); ctx.stroke(); } } } }
+    for(const p of sparks){ ctx.globalAlpha=Math.max(0,p.l); ctx.fillStyle=p.c; ctx.beginPath(); ctx.arc(p.x,p.y,p.r*p.l+.3,0,6.283); ctx.fill(); }
+    if(shoot){ const g=ctx.createLinearGradient(shoot.x,shoot.y,shoot.x-shoot.vx*.18,shoot.y-shoot.vy*.18); g.addColorStop(0,'rgba(255,255,255,'+shoot.l+')'); g.addColorStop(1,'rgba(255,255,255,0)'); ctx.globalAlpha=1; ctx.strokeStyle=g; ctx.lineWidth=1.6; ctx.beginPath(); ctx.moveTo(shoot.x,shoot.y); ctx.lineTo(shoot.x-shoot.vx*.18,shoot.y-shoot.vy*.18); ctx.stroke(); }
+    ctx.globalAlpha=1;
+  }
+  function tick(now){ raf=0; if(!vis) return; const dt=Math.min(.05,(now-(last||now))/1000); last=now;
+    for(const s of stars){ s.x-=(opts.drift||6)*s.z*dt; if(s.x<-4){ s.x=W+4; s.y=Math.random()*H; } }
+    for(const p of sparks){ p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=.96; p.vy*=.96; p.l-=dt*1.1; }
+    sparks=sparks.filter(p=>p.l>0);
+    nextShoot-=dt; if(!shoot&&nextShoot<=0&&opts.shooting!==false){ shoot={x:W*(.3+Math.random()*.7),y:H*Math.random()*.4,vx:-(380+Math.random()*240),vy:120+Math.random()*120,l:1}; nextShoot=6+Math.random()*9; }
+    if(shoot){ shoot.x+=shoot.vx*dt; shoot.y+=shoot.vy*dt; shoot.l-=dt*.9; if(shoot.l<=0) shoot=null; }
+    draw(now); raf=requestAnimationFrame(tick); }
+  new ResizeObserver(size).observe(host);
+  if(reduce){ size(); return; }
+  new IntersectionObserver(([e])=>{ vis=e.isIntersecting; if(vis&&!raf){ last=0; raf=requestAnimationFrame(tick); } }).observe(host);
+  pointerHost.addEventListener('pointermove',e=>{ const b=host.getBoundingClientRect(); m.x=e.clientX-b.left; m.y=e.clientY-b.top; m.on=true; });
+  pointerHost.addEventListener('pointerleave',()=>{ m.on=false; m.x=m.y=-999; });
+  pointerHost.addEventListener('pointerdown',e=>{ const b=host.getBoundingClientRect(), x=e.clientX-b.left, y=e.clientY-b.top;
+    for(let i=0;i<14;i++){ const a=Math.random()*6.283, v=60+Math.random()*160; sparks.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:1+Math.random()*2,l:1,c:palette[(Math.random()*palette.length)|0]}); } });
+}
+const hero=$('#hero');
+$$('.night, .site-foot').forEach(el=>starfield(el,{density:el.classList.contains('site-foot')?7000:5200}));
+starfield($('.pd-sky'),{pointerHost:hero,density:4200,palette:['#FFFFFF','#E9E3FF','#D7F5FF','#F6D9FF']});
+starfield($('.pd-wipe'),{pointerHost:hero,density:5200,palette:['#FFFFFF','#D6F7B0','#9BE8C0','#BDEBFF'],line:'#9BE8C0',shooting:false});
+
+/* ---------- Start ---------- */
+route();
+})();
+</script>
+</body>
+</html>
