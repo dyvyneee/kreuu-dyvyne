@@ -54,7 +54,7 @@ class Settings:
     discord_client_id: str = ""
     discord_client_secret: str = ""   # lets the callback verify which server KREUU joined
     discord_redirect_uri: str = ""  # e.g. https://api.kreuu.org/api/v1/discord/callback
-    discord_permissions: str = "277025508352"  # read/send messages, history, threads, embeds
+    discord_permissions: str = "277562379328"  # read/send, history, threads, embeds, files, webhooks
 
     # Telegram
     telegram_bot_token: str = ""
@@ -97,7 +97,7 @@ def load_settings() -> Settings:
         discord_client_id=_env("DISCORD_CLIENT_ID"),
         discord_client_secret=_env("DISCORD_CLIENT_SECRET"),
         discord_redirect_uri=_env("DISCORD_REDIRECT_URI"),
-        discord_permissions=_env("DISCORD_PERMISSIONS", "277025508352"),
+        discord_permissions=_env("DISCORD_PERMISSIONS", "277562379328"),
         telegram_bot_token=_env("TELEGRAM_BOT_TOKEN"),
         telegram_webhook_secret=_env("TELEGRAM_WEBHOOK_SECRET"),
         telegram_bot_username=_env("TELEGRAM_BOT_USERNAME").lstrip("@"),

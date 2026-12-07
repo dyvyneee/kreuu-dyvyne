@@ -2,6 +2,8 @@
 
 *Dyvyne's own build of KREUU: an AI teammate that lives in your group chat.*
 
+**Putting it online? Read [DEPLOY.md](DEPLOY.md). It needs no coding.**
+
 The first working version of **KREUU Core**: the AI teammate that lives in a group chat.
 Mention `@KREUU` in Discord and it answers using what the group has said. It also
 summarises, challenges ideas, saves decisions and tracks who is doing what.
@@ -147,7 +149,7 @@ per model, so `KREUU_AI_FALLBACK_MODELS` switches to the next free model when on
 3. **OAuth2** → copy the Client ID and Client Secret into `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET`.
    Under Redirects add `https://<your-api>/api/v1/discord/callback` (same value in `DISCORD_REDIRECT_URI`).
 4. Add the bot to a test server. Open this link in a browser, with your client ID:
-   `https://discord.com/oauth2/authorize?client_id=YOUR_ID&scope=bot+applications.commands&permissions=277025508352`
+   `https://discord.com/oauth2/authorize?client_id=YOUR_ID&scope=bot+applications.commands&permissions=277562379328`
 5. Run the bot: `python -m app.integrations.discord.bot`, then type `@KREUU help` in the server.
    Slash commands (`/personality`, `/mode`, `/summary`, `/decisions`, `/panel`, `/connect`, `/kreuu-help`)
    can take a few minutes to appear the first time.
