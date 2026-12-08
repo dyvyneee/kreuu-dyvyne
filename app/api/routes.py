@@ -67,6 +67,19 @@ def website():
     return html.replace("API_BASE: '',", "API_BASE: location.origin,", 1)
 
 
+@router.get("/invite/discord")
+def invite_discord(c: Container = Depends(get_container)):
+    """Plain 'add KREUU to my server' link, no setup needed."""
+    from app.core.container import STATUS
+    client_id = c.settings.discord_client_id or STATUS.get("discord_app_id", "")
+    if not client_id:
+        return HTMLResponse(message_page("Discord isn't ready", "KREUU's Discord bot isn't online yet.", ok=False),
+                            status_code=503)
+    return RedirectResponse("https://discord.com/oauth2/authorize?client_id=" + client_id +
+                            "&scope=bot+applications.commands&permissions=" + c.settings.discord_permissions,
+                            status_code=302)
+
+
 @router.get("/health")
 def health(c: Container = Depends(get_container)):
     from app.core.container import STATUS

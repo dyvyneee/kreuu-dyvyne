@@ -166,3 +166,23 @@ def test_telegram_normalise():
     m = to_message(update, "KreuuBot")
     assert m.text == "@KREUU catch me up" and m.group_key == "telegram:-100" and m.author_name == "Ada"
     assert to_message({"message": {"message_id": 1, "chat": {"id": 1}, "photo": []}}) is None
+
+
+def test_placeholders_and_railway_address_are_handled(monkeypatch):
+    from app.core.config import load_settings
+    monkeypatch.setenv("KREUU_PUBLIC_BASE_URL", "https://PASTE_YOUR_RAILWAY_ADDRESS")
+    monkeypatch.setenv("DISCORD_CLIENT_ID", "PASTE_APPLICATION_ID")
+    monkeypatch.setenv("RAILWAY_PUBLIC_DOMAIN", "kreuu-dyvyne-production.up.railway.app")
+    s = load_settings()
+    assert s.public_base_url == "https://kreuu-dyvyne-production.up.railway.app"
+    assert s.discord_client_id == ""
+
+
+def test_invite_uses_bot_application_id(store):
+    from app.core.container import STATUS
+    STATUS["discord_app_id"] = "1234567890"
+    try:
+        link = site(store).create_setup(SETUP)["discord_url"]
+        assert "client_id=1234567890" in link
+    finally:
+        STATUS.pop("discord_app_id", None)

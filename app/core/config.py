@@ -9,7 +9,19 @@ from dataclasses import dataclass, field
 
 
 def _env(name: str, default: str = "") -> str:
-    return os.environ.get(name, default).strip()
+    value = os.environ.get(name, default).strip()
+    return default if "PASTE_" in value.upper() else value   # left-over guide placeholders count as empty
+
+
+def _public_url() -> str:
+    """Our own https address: set explicitly, or detected on Railway/Render."""
+    url = _env("KREUU_PUBLIC_BASE_URL")
+    if url:
+        return url if url.startswith("http") else "https://" + url
+    for var in ("RAILWAY_PUBLIC_DOMAIN", "RENDER_EXTERNAL_HOSTNAME"):
+        if os.environ.get(var):
+            return "https://" + os.environ[var]
+    return os.environ.get("RENDER_EXTERNAL_URL", "") or "http://localhost:8000"
 
 
 def _load_dotenv(path: str = ".env") -> None:
@@ -92,7 +104,7 @@ def load_settings() -> Settings:
         jwt_ttl_minutes=int(_env("KREUU_JWT_TTL_MINUTES", str(60 * 24 * 7))),
         cors_origins=origins or ("*",),
         contact_email=_env("KREUU_CONTACT_EMAIL", "dyvyddiva@gmail.com"),
-        public_base_url=_env("KREUU_PUBLIC_BASE_URL", "http://localhost:8000"),
+        public_base_url=_public_url(),
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
         discord_client_id=_env("DISCORD_CLIENT_ID"),
         discord_client_secret=_env("DISCORD_CLIENT_SECRET"),

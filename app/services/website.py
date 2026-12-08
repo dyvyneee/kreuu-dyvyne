@@ -119,9 +119,11 @@ class WebsiteService:
 
     def discord_install_link(self, setup_id: str) -> str:
         """Discord's 'Add to server' screen. `state` carries the setup id."""
-        if not self.settings.discord_client_id:
+        from app.core.container import STATUS
+        client_id = self.settings.discord_client_id or STATUS.get("discord_app_id", "")
+        if not client_id:
             return f"{self.base}/connect/{setup_id}#discord-not-configured"
-        params = {"client_id": self.settings.discord_client_id, "scope": "bot applications.commands",
+        params = {"client_id": client_id, "scope": "bot applications.commands",
                   "permissions": self.settings.discord_permissions, "state": setup_id}
         if self.settings.discord_redirect_uri:
             params.update(redirect_uri=self.settings.discord_redirect_uri, response_type="code")

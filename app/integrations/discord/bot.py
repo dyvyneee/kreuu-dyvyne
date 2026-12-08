@@ -73,10 +73,14 @@ class KreuuBot(discord.Client):
     async def on_ready(self):
         from app.core.container import STATUS
         STATUS["discord"] = f"online as {self.user} in {len(self.guilds)} server(s)"
+        if self.application_id:
+            STATUS["discord_app_id"] = str(self.application_id)  # used for invite links
         log.info("KREUU online as %s in %d servers (AI: %s)", self.user, len(self.guilds), self.c.engine.provider.name)
         await self.change_presence(activity=discord.Activity(type=discord.ActivityType.listening, name="@KREUU"))
 
     async def on_guild_join(self, guild: discord.Guild):
+        from app.core.container import STATUS
+        STATUS["discord"] = f"online as {self.user} in {len(self.guilds)} server(s)"
         channel = guild.system_channel or next(
             (ch for ch in guild.text_channels if ch.permissions_for(guild.me).send_messages), None)
         if not channel:
