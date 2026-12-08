@@ -1,0 +1,36 @@
+# One-click free hosting on Render (no credit card): render.com → New → Blueprint → pick this repo.
+services:
+  - type: web
+    name: kreuu
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: KREUU_AI_PROVIDER
+        value: openai
+      - key: OPENAI_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai/
+      - key: KREUU_AI_MODEL
+        value: gemini-4-hydrogen
+      - key: KREUU_AI_FALLBACK_MODELS
+        value: gemini-3.6-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest
+      - key: KREUU_AI_TIMEOUT
+        value: "90"
+      - key: KREUU_CORS_ORIGINS
+        value: "*"
+      - key: DATA_DIR
+        value: /tmp/kreuu
+      - key: KREUU_JWT_SECRET
+        generateValue: true
+      - key: OPENAI_API_KEY          # your Gemini key
+        sync: false
+      - key: DISCORD_BOT_TOKEN
+        sync: false
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: KREUU_PUBLIC_BASE_URL   # https://kreuu.onrender.com (your Render address)
+        sync: false
+      - key: DISCORD_REDIRECT_URI    # https://kreuu.onrender.com/api/v1/discord/callback
+        sync: false

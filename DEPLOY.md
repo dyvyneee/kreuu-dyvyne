@@ -1,5 +1,24 @@
 # Putting KREUU online (no coding needed)
 
+## FREE option (₦0, no card): Render + cron-job.org
+1. Do steps 1 and 2 below (Gemini key + Discord bot).
+2. render.com → sign up with GitHub (no card) → **New + → Blueprint** → pick **kreuu-dyvyne** → it reads
+   `render.yaml`. Fill in the 6 boxes it asks for: Gemini key, Discord bot token, Application ID,
+   Client Secret, and your Render address twice (`https://kreuu.onrender.com` and
+   `https://kreuu.onrender.com/api/v1/discord/callback`; use the address Render shows you).
+   Click **Apply**. The first build takes about 5 minutes.
+3. Keep it awake: cron-job.org → free account → **Create cronjob** → URL
+   `https://YOUR-RENDER-ADDRESS/health` → every **10 minutes** → Save.
+   (Free Render apps fall asleep after 15 quiet minutes; this stops that, so the Discord bot stays online.)
+4. Continue from step 4 below ("Add KREUU to a Discord server").
+
+Free-tier limits: KREUU's memory resets when Render restarts the app (fine for demos), and Gemini's
+free tier allows about 100 replies a day across the 5 models.
+
+---
+
+## Paid option (memory kept forever): Railway
+
 You need 4 accounts: **Google AI Studio** (the brain), **Discord Developer Portal** (the bot),
 **Railway** (the always-on computer that runs KREUU), and **Netlify** (the website).
 Never paste keys or tokens into a chat. Only paste them into Railway's **Variables** page.
