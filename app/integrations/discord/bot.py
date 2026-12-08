@@ -71,6 +71,8 @@ class KreuuBot(discord.Client):
         return await asyncio.to_thread(self.c.engine.ingest_history, msgs)
 
     async def on_ready(self):
+        from app.core.container import STATUS
+        STATUS["discord"] = f"online as {self.user} in {len(self.guilds)} server(s)"
         log.info("KREUU online as %s in %d servers (AI: %s)", self.user, len(self.guilds), self.c.engine.provider.name)
         await self.change_presence(activity=discord.Activity(type=discord.ActivityType.listening, name="@KREUU"))
 

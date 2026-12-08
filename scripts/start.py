@@ -30,13 +30,16 @@ async def main() -> None:
     server = uvicorn.Server(uvicorn.Config(app, host="0.0.0.0", port=port, log_level="info"))
     tasks = [asyncio.create_task(server.serve())]
     if c.settings.discord_bot_token:
+        from app.core.container import STATUS
         from app.integrations.discord.bot import KreuuBot
         bot = KreuuBot(c)
+        STATUS["discord"] = "starting"
 
         async def run_bot():
             try:
                 await bot.start(c.settings.discord_bot_token)
             except Exception as exc:  # a bad token must not take the website/API down
+                STATUS["discord"] = f"error: {str(exc)[:120]}"
                 log.error("Discord bot stopped: %s. Check DISCORD_BOT_TOKEN and the Message Content Intent.", exc)
 
         tasks.append(asyncio.create_task(run_bot()))

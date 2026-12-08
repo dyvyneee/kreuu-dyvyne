@@ -54,11 +54,25 @@ def current_user(authorization: str = Header(default=""), c: Container = Depends
     return c.auth.user_from_token(token)  # raises AuthError -> 401 via handler in main.py
 
 
-# ---------------------------------------------------------------- health
+# ---------------------------------------------------------------- website + health
+SITE = Path(__file__).resolve().parents[2] / "frontend" / "index.html"
+
+
+@router.get("/", response_class=HTMLResponse)
+def website():
+    """The KREUU website, already connected to this API (same address)."""
+    if not SITE.exists():
+        return message_page("KREUU is running", "The API is online. Add frontend/index.html to show the website here.")
+    html = SITE.read_text(encoding="utf-8")
+    return html.replace("API_BASE: '',", "API_BASE: location.origin,", 1)
+
+
 @router.get("/health")
 def health(c: Container = Depends(get_container)):
+    from app.core.container import STATUS
     return {"status": "ok", "ai_provider": c.engine.provider.name,
-            "database": "postgresql" if c.settings.database_url.startswith("postgres") else "sqlite"}
+            "database": "postgresql" if c.settings.database_url.startswith("postgres") else "sqlite",
+            "discord_bot": STATUS.get("discord", "off"), "telegram": "on" if c.settings.telegram_bot_token else "off"}
 
 
 # ---------------------------------------------------------------- website

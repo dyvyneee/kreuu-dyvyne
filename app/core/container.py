@@ -13,6 +13,9 @@ from app.services.auth import AuthService
 from app.services.website import WebsiteService
 
 
+STATUS: dict[str, str] = {"discord": "off"}   # live status shown on /health
+
+
 @dataclass
 class Container:
     settings: Settings

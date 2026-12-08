@@ -80,3 +80,9 @@ def test_cors_for_website(client):
     r = client.options("/api/v1/waitlist", headers={"Origin": "https://kreuu.org",
                                                     "Access-Control-Request-Method": "POST"})
     assert r.status_code == 200 and r.headers.get("access-control-allow-origin")
+
+
+def test_homepage_is_the_connected_website(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "KREUU" in r.text and "API_BASE: location.origin," in r.text
+    assert client.get("/health").json()["discord_bot"] == "off"
