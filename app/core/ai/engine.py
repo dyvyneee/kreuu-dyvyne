@@ -307,7 +307,7 @@ class KreuuEngine:
             if m.ts >= cutoff and m.text.strip():
                 self.store.add_message(m)
                 added += 1
-        digests = self.memory.maintain(key, max_digests=40)
+        digests = self.memory.maintain(key, now_ts=max(m.ts for m in messages), max_digests=40)
         return {"messages": added, "digests": digests}
 
     # ============================================================ live web
