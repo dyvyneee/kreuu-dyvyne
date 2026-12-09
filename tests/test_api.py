@@ -84,7 +84,7 @@ def test_cors_for_website(client):
 
 def test_homepage_is_the_connected_website(client):
     r = client.get("/")
-    assert r.status_code == 200 and "KREUU" in r.text and "API_BASE: location.origin," in r.text
+    assert r.status_code == 200 and "KREUU" in r.text and "API_BASE: location.origin," in r.text and "startForm" in r.text
     assert client.get("/health").json()["discord_bot"] == "off"
 
 

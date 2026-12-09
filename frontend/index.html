@@ -188,7 +188,7 @@ html,body{overflow-x:clip}
 .pd-hit{position:absolute;inset:22% 8% 34%;z-index:3}
 .pd-cord{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;overflow:visible}
 .pd-cord line{stroke:var(--pd-cord);stroke-width:2.4;stroke-linecap:round}.pd-cord circle{fill:var(--pd-cord)}
-.pd-gl{position:absolute;inset:0;width:100%;height:100%;z-index:5;display:block;pointer-events:none}
+.pd-gl{position:absolute;left:0;top:0;width:100%;height:100%;z-index:5;display:block;pointer-events:none}
 .pd-grab{position:absolute;left:0;top:0;z-index:6;width:1px;height:1px;border-radius:30%;cursor:grab;touch-action:none}
 .pd-grab:active{cursor:grabbing}
 .pd-shadow{position:absolute;left:0;top:0;z-index:2;width:1px;height:1px;pointer-events:none;border-radius:30%;background:rgba(10,0,40,.45);filter:blur(22px)}
@@ -516,6 +516,88 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 .rv{opacity:0;transform:translateY(18px);transition:opacity .9s var(--ease),transform .9s var(--ease)}
 .rv.in{opacity:1;transform:none}
 [tabindex="-1"]:focus{outline:none}
+
+/* ===== Performance pass: keep everything on the GPU, nothing re-blurred per frame ===== */
+.site-head{background:rgba(244,251,232,.97);backdrop-filter:none;-webkit-backdrop-filter:none}
+.door,.pd-pill,.review-card,.join-card{backdrop-filter:none;-webkit-backdrop-filter:none}
+.door.sky{background-color:rgba(20,16,58,.86)}.door.earth{background-color:rgba(4,34,25,.88)}
+.pd-q span,.pd-a span{text-shadow:none}
+.pd-lines::before{content:"";position:absolute;left:50%;top:44%;width:min(70vw,900px);height:min(34vw,360px);transform:translate(-50%,-50%);
+  background:radial-gradient(closest-side,rgba(118,87,255,.30),rgba(110,231,183,.10) 60%,transparent);pointer-events:none}
+.pd-shadow{filter:none;background:radial-gradient(closest-side,rgba(10,0,40,.55),transparent);will-change:transform}
+.pd-grab{will-change:transform}
+.pd-wipe::after{animation:none}
+.pd{contain:layout paint}
+.pd-line{will-change:clip-path;contain:layout paint}
+.glow{filter:none;-webkit-mask-image:radial-gradient(closest-side,#000 35%,transparent);mask-image:radial-gradient(closest-side,#000 35%,transparent);will-change:transform}
+.page.active{animation:pageIn .32s cubic-bezier(.2,.8,.2,1)}
+@keyframes pageIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.rv{transition:opacity .55s var(--ease),transform .55s var(--ease)}
+.starfield{will-change:contents}
+
+/* ===== Simple front door (#/) ===== */
+.page[data-page="start"]{background:
+  radial-gradient(60% 50% at 85% 0%,rgba(184,243,74,.28),transparent 70%),
+  radial-gradient(50% 45% at 0% 30%,rgba(155,232,192,.30),transparent 70%),
+  linear-gradient(180deg,#F4FBEA 0%,#FBFEF6 55%,#FFFFFF 100%)}
+.s-hero{padding:clamp(36px,6vw,76px) 0 40px}
+.s-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,5vw,72px);align-items:center}
+.s-tag{display:inline-flex;align-items:center;gap:10px;font-size:.88rem;font-weight:600;color:#2F5D24;background:#E7F7CF;border-radius:999px;padding:7px 14px;margin:0 0 22px}
+.s-dot{width:8px;height:8px;border-radius:50%;background:#5BC236;box-shadow:0 0 0 4px rgba(91,194,54,.18)}
+.s-title{font-family:var(--display);font-weight:500;letter-spacing:-.035em;line-height:1.04;font-size:clamp(2.3rem,5.2vw,4.1rem);margin:0 0 18px;color:var(--ink);max-width:14ch}
+.s-sub{font-size:clamp(1.02rem,1.4vw,1.16rem);line-height:1.6;color:#3F4A36;max-width:44ch;margin:0 0 22px}
+.s-try{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0 0 26px}
+.s-try li{font:500 .86rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;background:#fff;border:1px solid #DCEBC8;border-radius:10px;padding:9px 11px;color:#2A3322}
+.s-world-link{font-size:.94rem;color:#4A5140;text-decoration:none}
+.s-world-link span{color:var(--violet-ink,#4F2BC9);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.s-card{background:#fff;border-radius:28px;padding:clamp(22px,3vw,34px);box-shadow:0 1px 0 #E3F0D2,0 30px 70px -38px rgba(47,93,36,.45),0 0 0 1px #E3F0D2}
+.s-card h2{font-family:var(--display);font-weight:500;font-size:1.32rem;letter-spacing:-.02em;margin:0 0 18px}
+.s-card fieldset{border:0;padding:0;margin:0 0 16px}
+.s-card legend,.s-label{display:block;font-size:.86rem;font-weight:600;color:#2A3322;margin:0 0 8px;padding:0}
+.s-card .input{margin-bottom:16px}
+.s-apps{display:grid!important;grid-template-columns:1fr 1fr;gap:8px}
+.s-apps label,.s-personas label{position:relative;cursor:pointer}
+.s-apps input,.s-personas input{position:absolute;opacity:0;pointer-events:none}
+.s-apps span{display:block;text-align:center;font-weight:600;padding:12px;border-radius:14px;border:1.5px solid #DCE6CF;transition:border-color .15s,background .15s}
+.s-apps input:checked+span{border-color:#17162F;background:#F4FBEA}
+.s-apps input:focus-visible+span,.s-personas input:focus-visible+span{outline:3px solid #7657FF;outline-offset:2px}
+#sPersonas{display:flex;flex-wrap:wrap;gap:7px}
+.s-personas span{display:inline-flex;align-items:center;gap:6px;font-size:.86rem;font-weight:500;padding:8px 11px;border-radius:999px;border:1.5px solid #DCE6CF;background:#fff;transition:border-color .15s,background .15s}
+.s-personas input:checked+span{border-color:#17162F;background:#17162F;color:#E2F7B5}
+.s-persona-note{font-size:.82rem;color:#5A6450;margin:8px 0 0;min-height:1.2em}
+.s-go{width:100%;justify-content:center;padding:16px 24px;font-size:1.02rem}
+.s-err{color:#B42318;font-size:.9rem;min-height:1.2em;margin:-6px 0 10px}
+.s-fine{font-size:.8rem;color:#6B7462;text-align:center;margin:12px 0 0}
+.s-done h2{margin-bottom:6px}
+.s-done p{color:#4A5140;margin:0 0 18px}
+.s-done .btn{width:100%;justify-content:center;margin-bottom:10px}
+.s-btn-discord{background:#5865F2;color:#fff}.s-btn-discord:hover{background:#4752C4;color:#fff}
+.s-btn-telegram{background:#229ED9;color:#fff}.s-btn-telegram:hover{background:#1B86BA;color:#fff}
+.s-code{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:.84rem;color:#4A5140;flex-wrap:wrap}
+.s-code code{font:600 .9rem ui-monospace,monospace;background:#F4FBEA;border:1px solid #DCEBC8;border-radius:10px;padding:7px 10px}
+.s-code button{font:inherit;font-size:.84rem;border:1px solid #DCE6CF;background:#fff;border-radius:10px;padding:6px 10px;cursor:pointer}
+.s-again{background:none;border:0;color:#4F2BC9;font-weight:600;cursor:pointer;padding:6px 0;margin-top:8px}
+.s-steps{padding-top:30px;padding-bottom:10px}
+.s-h2{font-family:var(--display);font-weight:500;letter-spacing:-.025em;font-size:clamp(1.5rem,2.6vw,2rem);margin:0 0 20px}
+.s-steps ol{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.s-steps li{counter-increment:s;background:#fff;border-radius:22px;padding:22px;box-shadow:0 0 0 1px #E3F0D2}
+.s-steps li::before{content:counter(s);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#E2F7B5;color:#17162F;font-weight:700;margin-bottom:12px}
+.s-steps b{display:block;margin-bottom:6px}.s-steps span{color:#4A5140;font-size:.94rem;line-height:1.55}
+.s-portal-wrap{padding-top:34px;padding-bottom:80px}
+.s-portal{position:relative;overflow:hidden;display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;text-decoration:none;color:#F3F1FF;
+  border-radius:28px;padding:26px clamp(20px,3vw,34px);background:linear-gradient(115deg,#100F2A 0%,#1B1550 52%,#04261C 100%);isolation:isolate;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.s-portal:hover{transform:translateY(-2px);color:#fff}
+.s-portal-sky{position:absolute;inset:0;z-index:-1}
+.s-portal-bot{width:62px;height:62px;border-radius:30%;background:var(--ai-grad);display:grid;place-items:center;box-shadow:0 14px 34px -10px rgba(118,87,255,.8);animation:sway 4s ease-in-out infinite;transform-origin:50% -60px}
+.s-portal-bot svg{width:64%;height:64%}
+.s-portal-text b{display:block;font-family:var(--display);font-weight:500;font-size:1.2rem;margin-bottom:4px}
+.s-portal-text span{color:#C9C4F2;font-size:.95rem}
+.s-portal-go{font-weight:600;background:#B8F34A;color:#17162F;border-radius:999px;padding:12px 18px;white-space:nowrap}
+.mode-pill{display:inline-flex;align-items:center;gap:6px;font-size:.88rem;font-weight:600;text-decoration:none;color:var(--ink);border:1.5px solid #DCE6CF;border-radius:999px;padding:8px 13px;background:#fff;white-space:nowrap}
+.mode-pill:hover{border-color:var(--ink)}
+@media (max-width:900px){.s-grid{grid-template-columns:1fr}.s-steps ol{grid-template-columns:1fr}.s-title{max-width:none}}
+@media (max-width:640px){.s-portal{grid-template-columns:1fr;text-align:left}.s-portal-go{justify-self:start}.mode-pill{display:none}}
+@media (prefers-reduced-motion:reduce){.s-portal-bot{animation:none}}
 </style>
 <style>
 /* ===== Demo: simulated chat app (night theme) ===== */
@@ -718,7 +800,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
   <div class="wrap head-row">
     <a class="logo-link" href="#/" aria-label="KREUU home"><svg class="logo-svg" viewBox="32 32 386 172" style="color:#17162F"><use href="#kreuu-logo"/></svg></a>
     <nav class="nav" aria-label="Main">
-      <a href="#/" data-nav="home">Home</a>
+      <a href="#/" data-nav="start">Home</a>
       <a href="#/why" data-nav="why">Why KREUU</a>
       <a href="#/platform" data-nav="platform">Platform</a>
       <a href="#/demo" data-nav="demo">Demo</a>
@@ -726,13 +808,14 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
       <a href="#/about" data-nav="about">About</a>
     </nav>
     <div class="head-actions">
+      <a class="mode-pill" id="modePill" href="#/world" data-mode="world">✦ Full experience</a>
       <a class="signin" href="#/join" data-nav="join">Join the waitlist</a>
       <a class="btn btn-primary btn-small" href="#/get-started">Get started</a>
     </div>
     <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="mobilePanel"><span></span><span></span><span></span></button>
   </div>
   <div class="mobile-panel" id="mobilePanel">
-    <a href="#/">Home</a><a href="#/quick">Just the point</a><a href="#/why">Why KREUU</a><a href="#/platform">Platform</a><a href="#/demo">Demo</a><a href="#/faq">FAQ</a><a href="#/about">About</a><a href="#/join">Join the waitlist</a><a href="#/sign-in">Sign in</a>
+    <a href="#/">Home</a><a href="#/world" data-mode="world">✦ Full experience</a><a href="#/quick">Just the point</a><a href="#/why">Why KREUU</a><a href="#/platform">Platform</a><a href="#/demo">Demo</a><a href="#/faq">FAQ</a><a href="#/about">About</a><a href="#/join">Join the waitlist</a><a href="#/sign-in">Sign in</a>
     <a class="btn btn-primary" href="#/get-started">Get started</a>
   </div>
 </header>
@@ -1290,6 +1373,57 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
     <p class="muted" style="margin-top:28px;font-size:.92rem">New to KREUU? <a href="#/get-started">Set up your group</a></p>
   </div>
 </div>
+<div class="page" data-page="start">
+  <section class="s-hero">
+    <div class="wrap s-grid">
+      <div class="s-copy">
+        <p class="s-tag"><span class="s-dot" aria-hidden="true"></span>Free while in beta · Works in Discord and Telegram</p>
+        <h1 class="s-title">Add an AI teammate to your group chat.</h1>
+        <p class="s-sub">KREUU catches you up, remembers what your group decided and answers when you mention it. Set it up in about 20 seconds. Nothing to download.</p>
+        <ul class="s-try" aria-label="Things you can say">
+          <li>@KREUU catch me up</li><li>@KREUU log that</li><li>@KREUU what did we decide?</li><li>@KREUU read this PDF</li>
+        </ul>
+        <a class="s-world-link" href="#/world" data-mode="world">Prefer the full experience? <span>Enter the KREUU world</span></a>
+      </div>
+      <form class="s-card" id="startForm" novalidate>
+        <div class="s-form" id="startFields">
+          <h2>Add KREUU to your group</h2>
+          <fieldset class="s-apps"><legend>Your chat app</legend>
+            <label><input type="radio" name="sApp" value="discord" checked><span>Discord</span></label>
+            <label><input type="radio" name="sApp" value="telegram"><span>Telegram</span></label>
+          </fieldset>
+          <label class="s-label" for="sGroup">Group name</label>
+          <input class="input" id="sGroup" name="group" autocomplete="off" placeholder="e.g. Final year project crew" maxlength="100">
+          <fieldset class="s-personas"><legend>KREUU's personality</legend><div id="sPersonas"></div></fieldset>
+          <label class="s-label" for="sEmail">Your email</label>
+          <input class="input" id="sEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+          <p class="s-err" id="sErr" role="alert"></p>
+          <button class="btn btn-primary s-go" type="submit" id="sGo">Get my KREUU link</button>
+          <p class="s-fine">We only email you about KREUU. <a href="#/privacy">Privacy</a></p>
+        </div>
+        <div class="s-done" id="startDone" hidden tabindex="-1"></div>
+      </form>
+    </div>
+  </section>
+
+  <section class="s-steps wrap" aria-labelledby="sStepsTitle">
+    <h2 id="sStepsTitle" class="s-h2">How it works</h2>
+    <ol>
+      <li><b>Pick your app and a personality</b><span>Discord or Telegram. Calm Guide, sharp Challenger, Naija Padi and more.</span></li>
+      <li><b>Add KREUU with one tap</b><span>Your link opens your app and asks which group to add KREUU to.</span></li>
+      <li><b>Mention @KREUU in the chat</b><span>Ask anything. It also catches people up, saves decisions and reads links and files.</span></li>
+    </ol>
+  </section>
+
+  <section class="wrap s-portal-wrap">
+    <a class="s-portal" href="#/world" data-mode="world">
+      <span class="s-portal-sky" aria-hidden="true"></span>
+      <span class="s-portal-bot" aria-hidden="true"><svg><use href="#robot-mini"/></svg></span>
+      <span class="s-portal-text"><b>Want the whole story?</b><span>Step into the KREUU world: the swinging bot, the galaxy and the full tour.</span></span>
+      <span class="s-portal-go">Enter the full experience</span>
+    </a>
+  </section>
+</div>
 
 <!-- ================= JUST THE POINT (white, short) ================= -->
 <div class="page" data-page="quick">
@@ -1674,12 +1808,13 @@ const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.
 function watch(scope){ $$('.rv:not(.in), .const-svg:not(.in), #stageTrigger:not(.in)', scope).forEach(el => (io && !reduce) ? io.observe(el) : (el.classList.add('in'), el.id==='stageTrigger' && playStage())); }
 
 /* ---------- Router ---------- */
-const titles = {home:'KREUU: teams don’t lose messages, they lose decisions', why:'Why KREUU', platform:'Platform | KREUU', demo:'Demo: KREUU joins a group chat', insights:'Insights | KREUU', article:'Beyond the chatbot | KREUU Insights', about:'About the team | KREUU', 'sign-in':'Sign in | KREUU', 'get-started':'Get started | KREUU', quick:'KREUU in 60 seconds', faq:'FAQ | KREUU', join:'Join the waitlist | KREUU', privacy:'Privacy Policy | KREUU', terms:'Terms of Use | KREUU'};
+const titles = {start:'KREUU: add an AI teammate to your group chat', home:'KREUU: teams don’t lose messages, they lose decisions', why:'Why KREUU', platform:'Platform | KREUU', demo:'Demo: KREUU joins a group chat', insights:'Insights | KREUU', article:'Beyond the chatbot | KREUU Insights', about:'About the team | KREUU', 'sign-in':'Sign in | KREUU', 'get-started':'Get started | KREUU', quick:'KREUU in 60 seconds', faq:'FAQ | KREUU', join:'Join the waitlist | KREUU', privacy:'Privacy Policy | KREUU', terms:'Terms of Use | KREUU'};
 function parse(){
   const h = location.hash;
   if (h && !h.startsWith('#/')) return {page:'home', params:new URLSearchParams(), anchor:h.slice(1)};
   const raw = h.replace(/^#\/?/, ''); const [path, q] = raw.split('?');
-  let page = path || 'home'; if (page.startsWith('insights/')) page = 'article'; if (!titles[page]) page = 'home';
+  let page = path || (store.get('mode', '')==='world' ? 'home' : 'start');
+  if (page === 'world') page = 'home'; if (page.startsWith('insights/')) page = 'article'; if (!titles[page]) page = 'start';
   return {page, params:new URLSearchParams(q||'')};
 }
 let current = '';
@@ -1692,6 +1827,8 @@ function route(){
     $('#progress').hidden = page !== 'article';
     watch($('.page.active'));
     if (page === 'home') startPendulum();
+    const pill = $('#modePill'); if (pill){ const w = page === 'home';
+      pill.textContent = w ? '⚡ Simple version' : '✦ Full experience'; pill.href = w ? '#/start' : '#/world'; pill.dataset.mode = w ? 'simple' : 'world'; }
   }
   head.classList.remove('open'); menuBtn.setAttribute('aria-expanded','false');
   if (anchor){ const el = document.getElementById(anchor); if (el) requestAnimationFrame(()=>el.scrollIntoView({behavior: reduce?'auto':'smooth'})); }
@@ -1703,6 +1840,7 @@ function route(){
   if (prev && prev !== page){ const h1 = $('.page.active h1'); if (h1){ h1.setAttribute('tabindex','-1'); h1.focus({preventScroll:true}); } }
 }
 addEventListener('hashchange', route);
+document.addEventListener('click', e => { const a = e.target.closest('[data-mode]'); if (a) store.set('mode', a.dataset.mode); });
 
 /* ---------- Decision stage (plays once when seen) ---------- */
 const stage = $('.stage'); if (stage) stage.id = 'stageTrigger';
@@ -1754,8 +1892,8 @@ function startPendulum(){ if (pendulumStarted) return; pendulumStarted = true; t
   const q$ = s => el.querySelector(s), REDUCED = reduce;
   const lineQ=q$('.pd-q'),lineA=q$('.pd-a'),qText=q$('[data-q]'),aText=q$('[data-a]'),svg=q$('.pd-cord'),cord=svg.querySelector('line'),knotDot=svg.querySelector('circle');
   const shadow=q$('.pd-shadow'),wipe=q$('.pd-wipe'),grab=q$('.pd-grab'),hit=q$('.pd-hit'),canvas=q$('canvas.pd-gl'),questions=cfg.questions;
-  let renderer; try { renderer = new THREE.WebGLRenderer({canvas,antialias:true,alpha:true}); } catch(e){ el.classList.add('pd-still'); return; }
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
+  let renderer; try { renderer = new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'}); } catch(e){ el.classList.add('pd-still'); return; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5)); renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping;
   const scene=new THREE.Scene(), camera=new THREE.OrthographicCamera(0,1,0,-1,-2000,2000);
   const env=new THREE.Scene(), room=new THREE.Mesh(new THREE.SphereGeometry(50,32,16),new THREE.MeshBasicMaterial({side:THREE.BackSide})); env.add(room);
   const box=(w,h,p,k)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(0xffffff).multiplyScalar(k),side:THREE.DoubleSide}));m.position.set(...p);m.lookAt(0,0,0);env.add(m);return m};
@@ -1806,8 +1944,14 @@ function startPendulum(){ if (pendulumStarted) return; pendulumStarted = true; t
       const kw=need>can?Math.tan(can)/Math.tan(need):1, kh=low>floor?Math.max(.5,(floor-ts*1.75-widest.t)/Math.max(1,widest.b-widest.t)):1;
       shrink=Math.max(.5,shrink*Math.max(.6,Math.min(kw,kh))*.99); el.style.setProperty('--pd-shrink',shrink); if(shrink<=.5){measureAll();break} }
     return widest }
-  function layout(){ W=el.clientWidth; H=el.clientHeight; if(!W||!H) return; phone=W<700; widest=null; renderer.setSize(W,H,false);
-    camera.left=0;camera.right=W;camera.top=0;camera.bottom=-H;camera.updateProjectionMatrix(); svg.setAttribute('viewBox','0 0 '+W+' '+H); fit(true) }
+  let bandTop=0, bandH=0;
+  function band(){ // only the strip the tile can reach gets a WebGL canvas
+    const top=Math.max(0,Math.floor(pivot.y+L*Math.cos(Math.min(1.2,amp+.35))-tileSize*1.1)), bottom=Math.min(H,Math.ceil(pivot.y+L+tileSize*1.1));
+    if(Math.abs(top-bandTop)>24||Math.abs(bottom-bandTop-bandH)>24||!bandH){ bandTop=top; bandH=Math.max(2,bottom-top);
+      renderer.setSize(W,bandH,false); canvas.style.top=bandTop+'px'; canvas.style.height=bandH+'px';
+      camera.left=0;camera.right=W;camera.top=-bandTop;camera.bottom=-bandTop-bandH;camera.updateProjectionMatrix(); } }
+  function layout(){ W=el.clientWidth; H=el.clientHeight; if(!W||!H) return; phone=W<700; widest=null; bandH=0;
+    svg.setAttribute('viewBox','0 0 '+W+' '+H); fit(true); band() }
   function fit(snap){ tileSize=tileSizeFor(); const tb=textBox(); pivot={x:W/2,y:pivotY()}; const Lt=tb.b+tileSize*1.05-pivot.y;
     let a=Math.atan((Math.max(W/2-tb.l,tb.r-W/2)+(phone?12:26))/(tb.t-pivot.y));
     a=Math.min(a,Math.asin(Math.min(.98,(W/2-tileSize*(phone?.5:.75))/Lt)));
@@ -1822,29 +1966,31 @@ function startPendulum(){ if (pendulumStarted) return; pendulumStarted = true; t
     const side=(x,y)=>(dx*(y-py)-dy*(x-px))*(keepRight?-1:1);
     for(let i=0;i<4;i++){const a=pts[i],b=pts[(i+1)%4],sa=side(...a),sb=side(...b);if(sa>=0)out.push(a);
       if((sa>=0)!==(sb>=0)){const t=sa/(sa-sb);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t])}}
-    return out.length?'polygon('+out.map(([x,y])=>x.toFixed(1)+'px '+y.toFixed(1)+'px').join(',')+')':'polygon(0 0,0 0,0 0)' }
+    return out.length?'polygon('+out.map(([x,y])=>Math.round(x)+'px '+Math.round(y)+'px').join(',')+')':'polygon(0 0,0 0,0 0)' }
   const local=e=>{const b=el.getBoundingClientRect();return{x:e.clientX-b.left,y:e.clientY-b.top}};
   grab.addEventListener('pointerdown',e=>{dragging={theta};hist=[];grab.setPointerCapture(e.pointerId)});
   grab.addEventListener('pointermove',e=>{if(!dragging)return;const p=local(e);dragging.theta=Math.atan2(p.x-pivot.x,p.y-pivot.y);hist.push({t:performance.now(),a:dragging.theta});if(hist.length>6)hist.shift()});
   const release=()=>{if(!dragging)return;const v=hist.length>1?(hist[hist.length-1].a-hist[0].a)/Math.max(.016,(hist[hist.length-1].t-hist[0].t)/1e3):0;dragging=null;kickV=Math.max(-6,Math.min(6,v))};
   grab.addEventListener('pointerup',release); grab.addEventListener('pointercancel',release);
-  let lastHref='', visible=true, raf=0, last=performance.now();
+  let lastHref='', visible=true, raf=0, last=performance.now(), sizedFor=0, lastQ='', lastA='';
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden){visible=false} else { visible=true; if(!raf){last=performance.now(); raf=requestAnimationFrame(frame)} } });
   new IntersectionObserver(([e])=>{visible=e.isIntersecting; if(visible&&!raf){last=performance.now(); raf=requestAnimationFrame(frame)}}).observe(el);
   function frame(now){ raf=0; if(!visible) return; const dt=Math.min(.033,(now-last)/1e3); last=now;
     if(W<2||H<2){ layout(); raf=requestAnimationFrame(frame); return; }
-    fit(false); step(dt);
+    fit(false); step(dt); band();
     const tx=pivot.x+Math.sin(theta)*L, ty=pivot.y+Math.cos(theta)*L;
     tile.position.set(tx,-ty,0); tile.scale.setScalar(tileSize); tile.rotation.set(.1+omega*.03,-theta*.45+omega*.08,theta); tile.updateMatrixWorld();
     const k=loopTop.clone().applyMatrix4(tile.matrixWorld), kx=k.x, ky=-k.y;
     cord.setAttribute('x1',pivot.x);cord.setAttribute('y1',pivot.y);cord.setAttribute('x2',kx);cord.setAttribute('y2',ky);knotDot.setAttribute('cx',kx);knotDot.setAttribute('cy',ky);
     const len=Math.hypot(kx-pivot.x,ky-pivot.y)||1, dx=(kx-pivot.x)/len, dy=(ky-pivot.y)/len, qClip=half(dx,dy,true);
-    lineQ.style.clipPath=qClip; lineA.style.clipPath=half(dx,dy,false); wipe.style.clipPath=qClip;
+    if(qClip!==lastQ){ lastQ=qClip; lineQ.style.clipPath=qClip; wipe.style.clipPath=qClip; lineA.style.clipPath=half(dx,dy,false); }
     const side=Math.sign(omega);
     if(side<0&&lastSide>0&&theta>amp*.55&&!dragging){ q=(q+1)%questions.length; qText.textContent=questions[q].text }
     if(side) lastSide=side;
     const href=theta>0?questions[q].link:cfg.answerLink; if(href!==lastHref){hit.setAttribute('href',href);lastHref=href}
-    shadow.style.width=shadow.style.height=tileSize*1.1+'px'; shadow.style.transform='translate('+(tx-tileSize*.27)+'px,'+(ty-tileSize*.13)+'px) rotate('+theta+'rad)';
-    grab.style.width=grab.style.height=tileSize*1.3+'px'; grab.style.transform='translate('+(tx-tileSize*.65)+'px,'+(ty-tileSize*.65)+'px)';
+    if(tileSize!==sizedFor){ sizedFor=tileSize; shadow.style.width=shadow.style.height=tileSize*1.1+'px'; grab.style.width=grab.style.height=tileSize*1.3+'px'; }
+    shadow.style.transform='translate3d('+(tx-tileSize*.27)+'px,'+(ty-tileSize*.13)+'px,0) rotate('+theta+'rad)';
+    grab.style.transform='translate3d('+(tx-tileSize*.65)+'px,'+(ty-tileSize*.65)+'px,0)';
     renderer.render(scene,camera); raf=requestAnimationFrame(frame) }
   drawFace(); layout(); el.classList.add('pd-on');
   document.fonts && document.fonts.ready.then(()=>{refit();layout()});
@@ -2143,9 +2289,9 @@ function starfield(host, opts={}){
   const cv=document.createElement('canvas'); cv.className='starfield'; cv.setAttribute('aria-hidden','true'); host.prepend(cv);
   const ctx=cv.getContext('2d'); const pointerHost=opts.pointerHost||host;
   const palette=opts.palette||['#FFFFFF','#E9E3FF','#D7F5FF','#F6D9FF'];
-  let W=0,H=0,dpr=Math.min(devicePixelRatio||1,2),stars=[],sparks=[],shoot=null,vis=false,raf=0,last=0,nextShoot=3+Math.random()*6;
+  let W=0,H=0,dpr=Math.min(devicePixelRatio||1,1.5),stars=[],sparks=[],shoot=null,vis=false,raf=0,last=0,nextShoot=3+Math.random()*6;
   const m={x:-999,y:-999,tx:0,ty:0,on:false};
-  function make(){ const n=Math.min(opts.max||220, Math.round(W*H/(opts.density||5200)));
+  function make(){ const n=Math.min(opts.max||150, Math.round(W*H/(opts.density||5200)));
     stars=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,z:.25+Math.random()*.75,r:.4+Math.random()*1.3,p:Math.random()*6.28,s:.6+Math.random()*1.6,c:palette[(Math.random()*palette.length)|0]})); }
   function size(){ const b=host.getBoundingClientRect(); W=Math.max(1,b.width); H=Math.max(1,b.height); cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0); make(); draw(0); }
   function draw(t){
@@ -2154,7 +2300,7 @@ function starfield(host, opts={}){
     const near=[];
     for(const s of stars){
       const px=s.x-m.tx*.03*s.z, py=s.y-m.ty*.03*s.z;
-      const dx=px-m.x, dy=py-m.y, d=Math.hypot(dx,dy), close=m.on&&d<140?1-d/140:0;
+      let close=0; if(m.on){ const dx=px-m.x, dy=py-m.y; if(dx<140&&dx>-140&&dy<140&&dy>-140){ const d=Math.hypot(dx,dy); close=d<140?1-d/140:0; } }
       const a=(.35+.65*(.5+.5*Math.sin(t*.0012*s.s+s.p)))*s.z;
       const r=s.r*(1+close*1.8);
       ctx.globalAlpha=Math.min(1,a+close*.6); ctx.fillStyle=s.c; ctx.beginPath(); ctx.arc(px,py,r,0,6.283); ctx.fill();
@@ -2174,7 +2320,8 @@ function starfield(host, opts={}){
     draw(now); raf=requestAnimationFrame(tick); }
   new ResizeObserver(size).observe(host);
   if(reduce){ size(); return; }
-  new IntersectionObserver(([e])=>{ vis=e.isIntersecting; if(vis&&!raf){ last=0; raf=requestAnimationFrame(tick); } }).observe(host);
+  new IntersectionObserver(([e])=>{ vis=e.isIntersecting&&!document.hidden; if(vis&&!raf){ last=0; raf=requestAnimationFrame(tick); } }).observe(host);
+  document.addEventListener('visibilitychange',()=>{ if(document.hidden) vis=false; });
   pointerHost.addEventListener('pointermove',e=>{ const b=host.getBoundingClientRect(); m.x=e.clientX-b.left; m.y=e.clientY-b.top; m.on=true; });
   pointerHost.addEventListener('pointerleave',()=>{ m.on=false; m.x=m.y=-999; });
   pointerHost.addEventListener('pointerdown',e=>{ const b=host.getBoundingClientRect(), x=e.clientX-b.left, y=e.clientY-b.top;
@@ -2182,8 +2329,51 @@ function starfield(host, opts={}){
 }
 const hero=$('#hero');
 $$('.night, .site-foot').forEach(el=>starfield(el,{density:el.classList.contains('site-foot')?7000:5200}));
-starfield($('.pd-sky'),{pointerHost:hero,density:4200,palette:['#FFFFFF','#E9E3FF','#D7F5FF','#F6D9FF']});
-starfield($('.pd-wipe'),{pointerHost:hero,density:5200,palette:['#FFFFFF','#D6F7B0','#9BE8C0','#BDEBFF'],line:'#9BE8C0',shooting:false});
+starfield($('.pd-sky'),{pointerHost:hero,density:5600,max:140,palette:['#FFFFFF','#E9E3FF','#D7F5FF','#D6F7B0','#9BE8C0']});
+
+
+/* ---------- Simple front door: get a KREUU link in one step ---------- */
+(() => {
+  const form = $('#startForm'); if (!form) return;
+  const PERSONAS = [['guide','🧭','Guide','Calm and clear, brings everyone along'],['challenger','⚔️','Challenger','Kindly finds the weak spots early'],
+    ['hype','🌻','Hype','Warm, encouraging, keeps the energy up'],['researcher','🔬','Researcher','Facts first, careful and structured'],
+    ['scribe','📝','Scribe','Quiet note-taker for decisions and tasks'],['coach','🎯','Coach','Keeps the group accountable'],
+    ['padi','🇳🇬','Naija Padi','Friendly Nigerian vibe, light Pidgin, still sharp']];
+  $('#sPersonas').innerHTML = PERSONAS.map(([k,e,n],i) => `<label><input type="radio" name="sPersona" value="${k}"${i?'':' checked'}><span>${e} ${n}</span></label>`).join('')
+    + '<p class="s-persona-note" id="sPersonaNote">'+PERSONAS[0][3]+'</p>';
+  form.addEventListener('change', e => { if (e.target.name==='sPersona'){ const p = PERSONAS.find(x=>x[0]===e.target.value); $('#sPersonaNote').textContent = p[3]; } });
+  const err = $('#sErr'), go = $('#sGo'), done = $('#startDone'), fields = $('#startFields');
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); err.textContent = '';
+    const app = form.sApp.value, group = $('#sGroup').value.trim(), email = $('#sEmail').value.trim(), persona = form.sPersona.value;
+    if (!group){ err.textContent = 'Give your group a name.'; $('#sGroup').focus(); return; }
+    if (!EMAIL_RE.test(email)){ err.textContent = 'Enter a valid email address.'; $('#sEmail').focus(); return; }
+    go.disabled = true; go.textContent = 'Creating your link…';
+    try {
+      const d = await api('/api/v1/setups', {email, app, group_name:group, persona, speak:'smart', memory:true, source:'simple-home'});
+      const name = group.replace(/[<>&"]/g,'');
+      if (d.demo){
+        done.innerHTML = `<h2>Almost there</h2><p>This copy of the site is in demo mode, so no real link was made. Try the full guided setup to see how it works.</p>
+          <a class="btn btn-primary" href="#/get-started">Try the guided setup</a>`;
+      } else {
+        const url = app==='telegram' ? d.telegram_url : d.discord_url, ready = url && !/not-configured/.test(url);
+        const appName = app==='telegram' ? 'Telegram' : 'Discord';
+        done.innerHTML = `<h2>Your KREUU is ready 🎉</h2>
+          <p>${ready ? `Tap the button, choose <b>${name}</b>, and KREUU joins with your settings.` : `KREUU on ${appName} is coming soon. Use your KREUU page to add it to Discord for now.`}</p>
+          ${ready ? `<a class="btn s-btn-${app}" href="${url}" target="_blank" rel="noopener">Add KREUU to ${appName}</a>` : ''}
+          <a class="btn btn-ghost" href="${d.connect_url}" target="_blank" rel="noopener">Open your KREUU page</a>
+          <div class="s-code"><span>Already added it? Type in your group:</span><code>@KREUU connect ${d.code||d.setup_id}</code><button type="button" id="sCopy">Copy</button></div>
+          <button type="button" class="s-again" id="sAgain">Set up another group</button>`;
+        $('#sCopy').onclick = async ev => { try { await navigator.clipboard.writeText('@KREUU connect '+(d.code||d.setup_id)); ev.target.textContent='Copied'; } catch(_){ ev.target.textContent='Select and copy'; } };
+        $('#sAgain').onclick = () => { done.hidden = true; fields.hidden = false; $('#sGroup').value=''; $('#sGroup').focus(); };
+      }
+      fields.hidden = true; done.hidden = false; done.focus({preventScroll:true});
+      form.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'});
+    } catch(ex){ err.textContent = ex.message || 'Something went wrong. Please try again.'; }
+    finally { go.disabled = false; go.textContent = 'Get my KREUU link'; }
+  });
+  const sky = $('.s-portal-sky'); if (sky && typeof starfield === 'function') starfield(sky, {density:2600, max:60, shooting:true});
+})();
 
 /* ---------- Start ---------- */
 route();
