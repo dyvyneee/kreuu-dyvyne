@@ -86,3 +86,8 @@ def test_homepage_is_the_connected_website(client):
     r = client.get("/")
     assert r.status_code == 200 and "KREUU" in r.text and "API_BASE: location.origin," in r.text
     assert client.get("/health").json()["discord_bot"] == "off"
+
+
+def test_terms_and_privacy_addresses(client):
+    assert client.get("/terms", follow_redirects=False).headers["location"] == "/#/terms"
+    assert client.get("/privacy", follow_redirects=False).headers["location"] == "/#/privacy"

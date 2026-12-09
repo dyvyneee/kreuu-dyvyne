@@ -67,6 +67,16 @@ def website():
     return html.replace("API_BASE: '',", "API_BASE: location.origin,", 1)
 
 
+@router.get("/terms")
+def terms_page():
+    return RedirectResponse("/#/terms", status_code=302)
+
+
+@router.get("/privacy")
+def privacy_page():
+    return RedirectResponse("/#/privacy", status_code=302)
+
+
 @router.get("/invite/discord")
 def invite_discord(c: Container = Depends(get_container)):
     """Plain 'add KREUU to my server' link, no setup needed."""
