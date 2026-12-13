@@ -16,7 +16,7 @@ def upd(uid, text="", chat_id=-100, kind="message", **extra):
 def test_commands_and_mentions_become_kreuu_requests():
     assert adapter.to_message(upd(1, "/help@kreuu_bot"), "kreuu_bot").text == "@KREUU help"
     assert adapter.to_message(upd(2, "/news"), "kreuu_bot").text.startswith("@KREUU what's happening in the world")
-    assert adapter.to_message(upd(3, "/recap last 30 days"), "kreuu_bot").text == "@KREUU recap this week last 30 days"
+    assert adapter.to_message(upd(3, "/recap last 30 days"), "kreuu_bot").text == "@KREUU recap last 30 days"
     assert adapter.to_message(upd(4, "/help@other_bot"), "kreuu_bot").text == "/help@other_bot"
     assert adapter.to_message(upd(5, "hey @Kreuu_Bot what's up"), "kreuu_bot").text == "hey @KREUU what's up"
 
@@ -124,3 +124,45 @@ def test_register_webhook_uses_public_url_and_expected_updates(monkeypatch):
 def test_register_webhook_rejects_missing_credentials_or_insecure_url(token, base_url, secret, error):
     with pytest.raises(ValueError, match=error):
         adapter.register_webhook(token, base_url, secret)
+
+
+def test_telegram_commands_match_discord():
+    from app.core.ai.actions import classify
+    from app.core.ai.types import Action
+    def act(text):
+        m = adapter.to_message(upd(1, text), "kreuu_bot")
+        return classify(m.text.replace("@KREUU ", "", 1))
+    assert act("/search budget") == Action.SEARCH
+    assert act("/remind us Friday at 6pm to submit the report") == Action.REMIND
+    assert act("/panel should we launch on Friday?") == Action.PANEL
+    assert act("/personality padi") == Action.PERSONA
+    assert act("/recap last 30 days") == Action.RECAP
+    assert act("/news Nigeria tech") == Action.NEWS
+    assert act("/connect 1a2b3c4d5e6f") == Action.CONNECT
+    assert act("/summary") == Action.SUMMARISE
+    assert act("/decisions@kreuu_bot") == Action.LIST_DECISIONS
+    assert adapter.to_message(upd(2, "/search@other_bot budget"), "kreuu_bot").text == "/search@other_bot budget"
+    names = [c for c, _ in adapter.COMMANDS]
+    assert {"search", "remind", "panel", "summary", "connect"} <= set(names) and all(len(d) <= 256 for _, d in adapter.COMMANDS)
+
+
+def test_bare_command_gets_an_example(monkeypatch):
+    sent = []
+    monkeypatch.setattr(adapter, "_send", lambda token, chat, text, **k: sent.append(text))
+    class C:  # minimal container
+        class settings:
+            telegram_bot_token, telegram_bot_username = "123:abc", "kreuu_bot"
+    adapter.handle_update(upd(3, "/search"), C)
+    assert sent and "/search budget" in sent[0]
+
+
+def test_bad_token_message_explains_the_fix(monkeypatch):
+    from app.core.container import STATUS
+    def boom(token, method, payload):
+        raise Exception("HTTP Error 401: Unauthorized")
+    monkeypatch.setattr(adapter, "_call", boom)
+    class C:
+        class settings:
+            telegram_bot_token, telegram_webhook_secret, public_base_url = "bad", "", "https://kreuu.org"
+    adapter.bootstrap(C)
+    assert "token is wrong" in STATUS["telegram"] and "BotFather" in STATUS["telegram"]
