@@ -114,3 +114,20 @@ def test_homepage_is_the_connected_website(client):
 def test_terms_and_privacy_addresses(client):
     assert client.get("/terms", follow_redirects=False).headers["location"] == "/#/terms"
     assert client.get("/privacy", follow_redirects=False).headers["location"] == "/#/privacy"
+
+
+def test_icons_previews_and_seo_files(client):
+    html = client.get("/").text
+    for tag in ('property="og:image" content="https://kreuu.org/og.png"', 'name="twitter:card"', 'rel="icon"',
+                'application/ld+json', 'rel="canonical"'):
+        assert tag in html
+    for name, kind in (("og.png", "image/png"), ("favicon.ico", "image/x-icon"), ("apple-touch-icon.png", "image/png"),
+                       ("icon-512.png", "image/png")):
+        r = client.get(f"/{name}")
+        assert r.status_code == 200 and r.headers["content-type"].startswith(kind) and len(r.content) > 500
+    robots = client.get("/robots.txt").text
+    assert "Disallow: /admin" in robots and "Sitemap:" in robots
+    assert "<urlset" in client.get("/sitemap.xml").text
+    assert client.get("/site.webmanifest").json()["name"] == "KREUU"
+    assert client.get("/nope.png").status_code == 404
+    assert client.get("/health").json()["status"] == "ok"          # real routes still win

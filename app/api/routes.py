@@ -625,3 +625,33 @@ def _safe_handle(fn, update, c):
     except Exception:
         logging.getLogger("kreuu.telegram").exception("update failed")
 
+
+# ---------------------------------------------------------------- icons, link previews, SEO
+ASSETS = Path(__file__).resolve().parents[2] / "frontend" / "assets"
+PUBLIC_FILES = {"og.png": "image/png", "icon-512.png": "image/png", "icon-192.png": "image/png",
+                "apple-touch-icon.png": "image/png", "favicon-32.png": "image/png", "favicon.ico": "image/x-icon"}
+
+
+@router.get("/{name}", include_in_schema=False)
+def public_file(name: str, c: Container = Depends(get_container)):
+    """Favicon, app icons and the link-preview image (og.png), plus robots.txt, sitemap.xml and the web manifest."""
+    from fastapi.responses import PlainTextResponse, Response
+    base = c.settings.public_base_url.rstrip("/")
+    if name == "robots.txt":
+        return PlainTextResponse("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /connect/\n"
+                                 f"Disallow: /go/\n\nSitemap: {base}/sitemap.xml\n")
+    if name == "sitemap.xml":
+        pages = ["", "privacy", "terms"]
+        urls = "".join(f"<url><loc>{base}/{p}</loc></url>" for p in pages)
+        return Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+                        + urls + "</urlset>", media_type="application/xml")
+    if name == "site.webmanifest":
+        return JSONResponse({"name": "KREUU", "short_name": "KREUU", "start_url": "/", "display": "standalone",
+                             "background_color": "#17162F", "theme_color": "#17162F",
+                             "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                       {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"}]},
+                            headers={"content-type": "application/manifest+json"})
+    if name in PUBLIC_FILES and (ASSETS / name).exists():
+        return FileResponse(ASSETS / name, media_type=PUBLIC_FILES[name],
+                            headers={"cache-control": "public, max-age=604800"})
+    return err("Not found.", 404)
