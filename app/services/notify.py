@@ -30,6 +30,7 @@ TITLES = {
     "setup": "New group set up KREUU",
     "user": "New account registered",
     "support": "Support request needs a human",
+    "settings": "A group changed KREUU's settings",
 }
 SKIP_FIELDS = {"password", "password_hash"}
 
@@ -80,6 +81,26 @@ class Notifier:
         lines = [f"{k.replace('_', ' ').title()}: {_text(v)}" for k, v in record.items() if k != "kind"]
         msg.set_content(TITLES.get(kind, kind) + "\n\n" + "\n".join(lines) +
                         f"\n\nSee everything at {self.s.public_base_url.rstrip('/')}/admin")
+        self._smtp_send(msg)
+
+    def mail_person(self, to: str, subject: str, body: str, background: bool = True) -> bool:
+        """Email someone directly (e.g. their private dashboard link). False if email isn't set up."""
+        if not self.email_on:
+            return False
+
+        def send():
+            try:
+                msg = EmailMessage()
+                msg["Subject"], msg["From"], msg["To"] = subject, f"KREUU <{self.s.smtp_user}>", to
+                msg["Reply-To"] = self.s.notify_email
+                msg.set_content(body)
+                self._smtp_send(msg)
+            except Exception as exc:
+                log.warning("email to person failed: %s", exc)
+        threading.Thread(target=send, daemon=True).start() if background else send()
+        return True
+
+    def _smtp_send(self, msg: EmailMessage) -> None:
         ctx = ssl.create_default_context()
         if self.s.smtp_port == 465:
             with smtplib.SMTP_SSL(self.s.smtp_host, self.s.smtp_port, context=ctx, timeout=20) as smtp:

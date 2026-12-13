@@ -125,6 +125,52 @@ async def support(request: Request, c: Container = Depends(get_container)):
         return err(str(e), 422)
 
 
+# ---------------------------------------------------------------- people's dashboard
+def _visitor(request: Request) -> str:
+    return (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+            or (request.client.host if request.client else "anon")).strip()
+
+
+@router.post("/api/v1/manage/view")
+async def manage_view(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    keys = [k for k in (d.get("keys") or ([d.get("key")] if d.get("key") else [])) if isinstance(k, str)][:20]
+    groups, bad = [], []
+    for k in keys:
+        try:
+            groups.append({"key": k, **c.manage.view(k)})
+        except FormError:
+            bad.append(k)
+    return {"groups": groups, "invalid": bad}
+
+
+@router.post("/api/v1/manage/update")
+async def manage_update(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    try:
+        return {"key": d.get("key", ""), **c.manage.update(str(d.get("key", "")), d.get("changes") or {})}
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/manage/forget")
+async def manage_forget(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    try:
+        return c.manage.forget(str(d.get("key", "")))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/manage/email")
+async def manage_email(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    try:
+        return c.manage.email_links(str(d.get("email", ""))[:250], _visitor(request))
+    except FormError as e:
+        return err(str(e), 422)
+
+
 # ---------------------------------------------------------------- admin (private)
 def admin_ok(request: Request, c: Container) -> JSONResponse | None:
     import hmac
@@ -156,6 +202,7 @@ def admin_summary(request: Request, c: Container = Depends(get_container)):
             "groups": [{"group_key": g["group_key"], "name": g.get("group_name", ""), "personality": g.get("persona", ""),
                         "mode": g.get("reply_mode", "")} for g in c.store.all_settings()],
             "usage_today": c.store.usage_report(today), "daily_limit": c.settings.daily_group_limit,
+            "removed": c.store.removed_groups(), "removed_days": c.settings.removed_group_days,
             "alerts": {"email": c.notifier.email_on, "sheet": c.notifier.sheet_on}, "storage": storage_state(c)}
 
 

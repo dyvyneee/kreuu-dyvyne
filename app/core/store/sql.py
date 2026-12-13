@@ -73,6 +73,11 @@ SCHEMA = [
         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, task_type TEXT NOT NULL,
         prompt TEXT NOT NULL, response TEXT NOT NULL, created_at BIGINT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS ix_requests_user ON assistant_requests (user_id, created_at)",
+    """CREATE TABLE IF NOT EXISTS group_lifecycle (
+        group_key TEXT PRIMARY KEY, removed_at BIGINT NOT NULL, delete_after BIGINT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS manage_keys (
+        key_hash TEXT PRIMARY KEY, setup_id TEXT NOT NULL, created_at BIGINT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS ix_manage_setup ON manage_keys (setup_id)",
 ]
 
 
@@ -354,6 +359,67 @@ class SQLStore:
             data["connected_name"] = connected_name[:100]
         self._exec("UPDATE setups SET status='connected', group_key=?, data=? WHERE id=?",
                    (group_key, json.dumps(data), setup_id))
+
+    # -- removal and automatic deletion (data protection) ---------------------
+    def mark_removed(self, group_key: str, delete_after: int) -> None:
+        """KREUU was removed from this group: its data is deleted at delete_after unless it's re-added."""
+        self._exec("INSERT INTO group_lifecycle (group_key, removed_at, delete_after) VALUES (?,?,?) "
+                   "ON CONFLICT (group_key) DO UPDATE SET removed_at=excluded.removed_at, "
+                   "delete_after=excluded.delete_after", (group_key, now(), delete_after))
+
+    def mark_present(self, group_key: str) -> bool:
+        """KREUU is (back) in this group: cancel any scheduled deletion. True if one was cancelled."""
+        return self._exec("DELETE FROM group_lifecycle WHERE group_key=?", (group_key,)) > 0
+
+    def removed_groups(self) -> list[dict]:
+        return [{"group_key": g, "removed_at": r, "delete_after": d} for g, r, d in self._rows(
+            "SELECT group_key, removed_at, delete_after FROM group_lifecycle ORDER BY delete_after")]
+
+    def due_deletions(self, at_ts: int) -> list[str]:
+        return [r[0] for r in self._rows("SELECT group_key FROM group_lifecycle WHERE delete_after<=?", (at_ts,))]
+
+    def purge_group(self, group_key: str) -> dict:
+        """Delete everything KREUU holds about a group: chat, memory, files, decisions, tasks,
+        reminders, usage and settings. The website sign-up record is kept, marked deleted."""
+        counts = {"messages": self.clear_messages(group_key),
+                  "decisions": self.clear_decisions(group_key),
+                  "action_items": self.clear_action_items(group_key)}
+        for table in ("reminders", "usage", "group_settings", "group_lifecycle"):
+            self._exec(f"DELETE FROM {table} WHERE group_key=?", (group_key,))
+        self._exec("UPDATE setups SET status='deleted' WHERE group_key=?", (group_key,))
+        return counts
+
+    def known_groups(self) -> list[str]:
+        """Every group with anything stored, for the retention sweep."""
+        return [r[0] for r in self._rows(
+            "SELECT group_key FROM messages UNION SELECT group_key FROM documents UNION "
+            "SELECT group_key FROM group_settings")]
+
+    # -- private manage links (the people's dashboard) -------------------------
+    def add_manage_key(self, key_hash: str, setup_id: str) -> None:
+        self._exec("INSERT INTO manage_keys (key_hash, setup_id, created_at) VALUES (?,?,?) "
+                   "ON CONFLICT (key_hash) DO NOTHING", (key_hash, setup_id, now()))
+
+    def setup_for_key(self, key_hash: str) -> str:
+        rows = self._rows("SELECT setup_id FROM manage_keys WHERE key_hash=?", (key_hash,))
+        return rows[0][0] if rows else ""
+
+    def setups_for_email(self, email: str, limit: int = 50) -> list[str]:
+        """Setup ids made with this email (newest first). Uses the stored JSON, so no schema change."""
+        email = (email or "").strip().lower()
+        out = []
+        for sid, data in self._rows("SELECT id, data FROM setups ORDER BY created_at DESC LIMIT 2000"):
+            try:
+                if json.loads(data).get("email", "").lower() == email:
+                    out.append(sid)
+            except (ValueError, AttributeError):
+                continue
+            if len(out) >= limit:
+                break
+        return out
+
+    def update_setup_data(self, setup_id: str, data: dict) -> None:
+        self._exec("UPDATE setups SET data=? WHERE id=?", (json.dumps(data), setup_id))
 
     # -- website forms -------------------------------------------------------
     def add_signup(self, kind: str, email: str, data: dict) -> str:

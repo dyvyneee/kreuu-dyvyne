@@ -5,6 +5,7 @@ Kept dependency-free on purpose so the engine runs anywhere Python 3.11+ runs.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 
 
@@ -73,6 +74,9 @@ class Settings:
     # Limits
     daily_group_limit: int = 80         # AI replies per group per day (0 = unlimited)
     support_daily_limit: int = 30       # support-chat messages per visitor per day
+    spam_user_per_min: int = 6          # requests one person can send KREUU per minute
+    spam_group_per_min: int = 20        # requests a whole group can send per minute
+    removed_group_days: int = 30        # delete a group's data this long after KREUU is removed
     reader_url: str = "https://r.jina.ai/"  # full-page reader fallback for links ("" = off)
 
     # Discord
@@ -127,6 +131,9 @@ def load_settings() -> Settings:
         sheets_webhook_url=_env("SHEETS_WEBHOOK_URL"),
         daily_group_limit=int(_env("KREUU_DAILY_GROUP_LIMIT", "80")),
         support_daily_limit=int(_env("KREUU_SUPPORT_DAILY_LIMIT", "30")),
+        spam_user_per_min=int(_env("KREUU_SPAM_USER_PER_MIN", "6")),
+        spam_group_per_min=int(_env("KREUU_SPAM_GROUP_PER_MIN", "20")),
+        removed_group_days=int(_env("KREUU_REMOVED_GROUP_DAYS", "30")),
         reader_url=_env("KREUU_READER_URL", "https://r.jina.ai/"),
         public_base_url=_public_url(),
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
@@ -134,7 +141,7 @@ def load_settings() -> Settings:
         discord_client_secret=_env("DISCORD_CLIENT_SECRET"),
         discord_redirect_uri=_env("DISCORD_REDIRECT_URI"),
         discord_permissions=_env("DISCORD_PERMISSIONS", "277562379328"),
-        telegram_bot_token=_env("TELEGRAM_BOT_TOKEN"),
+        telegram_bot_token=re.sub(r"^bot(?=\d)", "", _env("TELEGRAM_BOT_TOKEN").strip("\"' ")),  # forgive quotes / "bot" prefix
         telegram_webhook_secret=_env("TELEGRAM_WEBHOOK_SECRET"),
         telegram_bot_username=_env("TELEGRAM_BOT_USERNAME").lstrip("@"),
         bot_name=_env("KREUU_BOT_NAME", "KREUU"),

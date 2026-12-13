@@ -107,7 +107,10 @@ def test_expired_setup(store, monkeypatch):
         s.setup_view(sid)
 
 
-def test_unconfigured_apps_are_marked(store):
+def test_unconfigured_apps_are_marked(store, monkeypatch):
+    from app.core.container import STATUS
+    monkeypatch.delitem(STATUS, "telegram_username", raising=False)
+    monkeypatch.delitem(STATUS, "discord_app_id", raising=False)
     out = site(store, public_base_url="https://kreuu.org").create_setup(SETUP)
     assert out["discord_url"].endswith("#discord-not-configured")
     assert out["telegram_url"].endswith("#telegram-not-configured")

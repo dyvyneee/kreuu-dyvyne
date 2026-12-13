@@ -72,7 +72,25 @@ Default: **80 AI replies per group per day**. A "panel" answer counts as 3. Help
 
 To change it, set `KREUU_DAILY_GROUP_LIMIT` (for example `150`). The website help chat allows 30 questions per visitor per day (`KREUU_SUPPORT_DAILY_LIMIT`).
 
+**Spam protection.** On top of the daily limit, each person can send KREUU **6 requests a minute** and each group **20 a minute**. Sending the same request twice in a row is ignored. When someone goes over, KREUU tells them to slow down once, then stays quiet until the minute is up. Change these with `KREUU_SPAM_USER_PER_MIN` and `KREUU_SPAM_GROUP_PER_MIN`.
+
+## 5b. What KREUU keeps, and for how long
+
+- Chat that KREUU remembers is deleted after **90 days** in every group, on Discord and Telegram (`KREUU_RETENTION_DAYS`). A clean-up runs every hour.
+- When KREUU is **removed** from a server or group, everything about that group is deleted **30 days** later (`KREUU_REMOVED_GROUP_DAYS`). Adding KREUU back before then cancels it. The admin page's **Removed groups** tab shows each group and its deletion date.
+- On Discord, `/read-history` lets KREUU read back up to 3,000 older messages. Telegram doesn't allow bots to read messages sent before they joined, so there KREUU remembers from the moment it's added.
+
+## 5c. "My groups" (the people's dashboard)
+
+Everyone who sets KREUU up can change its settings later at **/#/dashboard** ("My groups" in the menu): personality, when it replies, reply length, language, time zone, notes, and clearing its memory. The browser they used remembers their groups. On another device they enter their setup email and get a private link, which needs email alerts (step 2) to be switched on. No passwords: only the person with the link, or the email inbox, can change a group.
+
 ## 6. Telegram
+
+**If `/health` shows `telegram: error … 401 Unauthorized`, Telegram is rejecting the token.** The bot then can't receive anything, including being added to groups, so it can't announce itself. To fix it:
+1. Open **@BotFather**, send `/mybots`, choose your bot, then **API Token**. If you're not sure the token is current, tap **Revoke current token** to get a fresh one.
+2. Copy the token (it looks like `1234567890:AAH…`, a number, a colon, then letters).
+3. In Railway's Variables, set `TELEGRAM_BOT_TOKEN` to exactly that: no spaces, no quotes, no `bot` in front.
+4. After Railway redeploys, `/health` should say `online as @yourbot · webhook registered`.
 
 With `TELEGRAM_BOT_TOKEN` set, the server now connects itself to Telegram on every start. It registers the webhook (with a secret, so only Telegram can call it) and the `/` commands menu. Check `/health`: the `"telegram"` line says whether it's connected.
 

@@ -181,11 +181,20 @@ def handle_update(update: dict, container) -> None:
         return
     # KREUU was added to a group: always announce that a bot has joined.
     member = update.get("my_chat_member")
-    if member and member.get("new_chat_member", {}).get("status") in ("member", "administrator") \
-            and member.get("old_chat_member", {}).get("status") in ("left", "kicked"):
-        chat = member["chat"]
-        if chat.get("type") != "private":
-            _send(token, chat["id"], join_announcement(chat.get("title", "")))
+    if member:
+        chat = member.get("chat") or {}
+        new = member.get("new_chat_member", {}).get("status")
+        old = member.get("old_chat_member", {}).get("status")
+        if chat.get("type") == "private":
+            return
+        group_key = f"telegram:{chat.get('id')}"
+        if new in ("left", "kicked"):
+            # Removed: everything about this group is deleted in 30 days unless KREUU is added back.
+            container.lifecycle.removed(group_key, chat.get("title", ""))
+        elif new in ("member", "administrator", "restricted"):
+            container.lifecycle.returned(group_key)
+            if old in ("left", "kicked", None):
+                _send(token, chat["id"], join_announcement(chat.get("title", "")))
         return
     from app.core.container import STATUS
     msg = to_message(update, container.settings.telegram_bot_username or STATUS.get("telegram_username", ""), token)

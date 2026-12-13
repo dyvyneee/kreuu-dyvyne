@@ -35,6 +35,24 @@ app.include_router(router)
 
 
 @app.on_event("startup")
+async def start_data_sweep():
+    """Hourly: delete data of groups KREUU left 30+ days ago, and trim chat older than 90 days."""
+    import asyncio
+
+    async def loop():
+        while True:
+            try:
+                result = await asyncio.to_thread(container.lifecycle.sweep)
+                if result["purged"] or result["pruned_messages"]:
+                    logging.getLogger("kreuu.lifecycle").info("sweep: %s", result)
+            except Exception:
+                logging.getLogger("kreuu.lifecycle").exception("data sweep")
+            await asyncio.sleep(3600)
+
+    asyncio.create_task(loop())
+
+
+@app.on_event("startup")
 async def start_telegram_reminders():
     """Telegram has no long-running bot process here, so the API sends due reminders."""
     if not container.settings.telegram_bot_token:
