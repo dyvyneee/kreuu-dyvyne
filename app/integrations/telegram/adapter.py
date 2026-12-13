@@ -2,8 +2,7 @@
 
 1. Create a bot with @BotFather, put the token in TELEGRAM_BOT_TOKEN.
 2. In @BotFather: /setprivacy -> Disable, so KREUU can read group messages for context.
-3. Pick a random TELEGRAM_WEBHOOK_SECRET, then register the webhook once:
-   python -m app.integrations.telegram.adapter https://<your-api>
+3. Set a random TELEGRAM_WEBHOOK_SECRET. The API registers its webhook on startup.
 """
 from __future__ import annotations
 
@@ -26,6 +25,15 @@ def _call(token: str, method: str, payload: dict) -> dict:
                                  headers={"content-type": "application/json"}, method="POST")
     with urllib.request.urlopen(req, timeout=20) as resp:
         return json.loads(resp.read().decode())
+
+
+def register_webhook(token: str, base_url: str, secret: str) -> dict:
+    if not token or not secret:
+        raise ValueError("Telegram bot token and webhook secret are required")
+    if not base_url.startswith("https://"):
+        raise ValueError("Telegram webhook requires a public HTTPS URL")
+    url = f"{base_url.rstrip('/')}/webhooks/telegram/{secret}"
+    return _call(token, "setWebhook", {"url": url, "allowed_updates": ["message", "my_chat_member"]})
 
 
 def to_message(update: dict, bot_username: str = "", token: str = "") -> Message | None:
@@ -165,5 +173,4 @@ if __name__ == "__main__":  # register webhook
     from app.core.container import get_container
     c = get_container()
     base = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else c.settings.public_base_url
-    url = f"{base}/webhooks/telegram/{c.settings.telegram_webhook_secret}"
-    print(_call(c.settings.telegram_bot_token, "setWebhook", {"url": url, "allowed_updates": ["message", "my_chat_member"]}))
+    print(register_webhook(c.settings.telegram_bot_token, base, c.settings.telegram_webhook_secret))
