@@ -113,6 +113,17 @@ def send_due_reminders(container) -> int:
 
 
 # ------------------------------------------------------------------ automatic setup
+
+def register_webhook(token: str, base_url: str, secret: str) -> dict:
+    """Point Telegram at /webhooks/telegram/<secret>; Telegram also sends the secret as a header."""
+    if not token or not secret:
+        raise ValueError("Telegram bot token and webhook secret are required")
+    if not base_url.startswith("https://"):
+        raise ValueError("Telegram webhook requires a public HTTPS URL")
+    url = f"{base_url.rstrip('/')}/webhooks/telegram/{secret}"
+    return _call(token, "setWebhook", {"url": url, "secret_token": secret,
+                                       "allowed_updates": ["message", "my_chat_member"]})
+
 def bootstrap(container) -> dict:
     """Run at startup: learn our username, register the webhook, publish commands. Safe to repeat."""
     from app.core.container import STATUS
@@ -122,7 +133,7 @@ def bootstrap(container) -> dict:
         STATUS["telegram"] = "off"
         return {}
     try:
-        me = _call(token, "getMe", {})["result"]
+        me = _call(token, "getMe", {}).get("result") or {}
     except Exception as exc:
         STATUS["telegram"] = f"error: Telegram rejected the token or is unreachable ({str(exc)[:80]})"
         return {}
@@ -131,11 +142,8 @@ def bootstrap(container) -> dict:
     base = s.public_base_url.rstrip("/")
     hook = "not registered (needs an https public address)"
     if base.startswith("https://"):
-        url = f"{base}/webhooks/telegram/{webhook_secret(token, s.telegram_webhook_secret)}"
         try:
-            ok = _call(token, "setWebhook", {"url": url, "secret_token": webhook_secret(token, s.telegram_webhook_secret),
-                                             "allowed_updates": ["message", "my_chat_member"],
-                                             "drop_pending_updates": False}).get("ok")
+            ok = register_webhook(token, base, webhook_secret(token, s.telegram_webhook_secret)).get("ok")
             hook = "registered" if ok else "Telegram refused the webhook"
         except Exception as exc:
             hook = f"failed ({str(exc)[:80]})"

@@ -159,8 +159,8 @@ per model, so `KREUU_AI_FALLBACK_MODELS` switches to the next free model when on
 1. Message **@BotFather** → `/newbot` → copy the token into `TELEGRAM_BOT_TOKEN` and the
    username (without @) into `TELEGRAM_BOT_USERNAME`.
 2. In @BotFather: `/setprivacy` → your bot → **Disable** (so it can read the group for context and smart mode).
-3. Set `TELEGRAM_WEBHOOK_SECRET` to any random string, deploy the API, then run once:
-   `python -m app.integrations.telegram.adapter https://api.kreuu.org`
+3. Deploy the API (optionally set `TELEGRAM_WEBHOOK_SECRET`; otherwise one is derived from the token).
+   On startup the API registers the webhook and the / commands menu; its public URL must be HTTPS. See ADMIN.md.
 
 ## Run the API (website + dashboard)
 

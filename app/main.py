@@ -51,4 +51,4 @@ async def start_telegram_reminders():
                 logging.getLogger("kreuu.telegram").exception("reminder loop")
             await asyncio.sleep(30)
 
-    asyncio.get_event_loop().create_task(loop())
+    asyncio.create_task(loop())
