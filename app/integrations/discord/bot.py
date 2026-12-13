@@ -88,14 +88,18 @@ class KreuuBot(discord.Client):
         s = self.c.store.get_settings(f"discord:{guild.id}")
         p = personas.get(s.persona)
         embed = discord.Embed(
-            title=f"Hi {guild.name} 👋 I'm KREUU",
-            description=(f"Your group's AI teammate. Right now I'm **{p.emoji} {p.name}**: {p.tagline}.\n\n"
-                         "• Mention **@KREUU** to ask anything\n• **@KREUU catch me up** for a summary\n"
-                         "• **@KREUU log that** to save a decision\n• **/personality** to change my vibe\n\n"
-                         "I remember things only inside this server."),
+            title=f"🤖 Heads up, {guild.name}: a bot has joined",
+            description=(f"I'm **KREUU**, an AI teammate, and I'm a bot, not a person. I can read messages in the channels "
+                         "I can see, so I can catch people up, save decisions and answer when you mention **@KREUU**. "
+                         "I only remember things inside this server.\n\n"
+                         f"Right now I'm **{p.emoji} {p.name}**: {p.tagline}.\n"
+                         "• **@KREUU help** to see what I can do\n• **@KREUU catch me up** for a summary\n"
+                         "• **@KREUU be quiet** and I'll only reply when mentioned\n• **/personality** to change my vibe\n\n"
+                         "Admins can remove me any time. Questions: hello@kreuu.org"),
             colour=discord.Colour.from_str(p.colour[1]))
         embed.set_thumbnail(url=self.avatar_url(p.key))
-        await channel.send(embed=embed)
+        embed.set_footer(text="KREUU is free while in development · kreuu.org")
+        await channel.send(content="🤖 **A bot has joined this server.**", embed=embed)
 
     async def on_message(self, message: discord.Message):
         if message.author.bot or message.webhook_id or self.user is None:

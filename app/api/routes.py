@@ -95,7 +95,95 @@ def health(c: Container = Depends(get_container)):
     from app.core.container import STATUS
     return {"status": "ok", "ai_provider": c.engine.provider.name,
             "database": "postgresql" if c.settings.database_url.startswith("postgres") else "sqlite",
-            "discord_bot": STATUS.get("discord", "off"), "telegram": "on" if c.settings.telegram_bot_token else "off"}
+            "storage": storage_state(c),
+            "discord_bot": STATUS.get("discord", "off"),
+            "telegram": STATUS.get("telegram", "on" if c.settings.telegram_bot_token else "off"),
+            "email_alerts": "on" if c.notifier.email_on else "off",
+            "sheet_alerts": "on" if c.notifier.sheet_on else "off"}
+
+
+def storage_state(c: Container) -> str:
+    """Is the database on a disk that survives redeploys? (Railway volume mounted at DATA_DIR)"""
+    import os
+    if c.settings.database_url.startswith("postgres"):
+        return "persistent"
+    data_dir = os.environ.get("DATA_DIR", "")
+    if data_dir and os.path.ismount(data_dir):
+        return "persistent"
+    return "temporary (sign-ups are lost on redeploy: add a Railway volume at /data)" if data_dir else "local"
+
+
+# ---------------------------------------------------------------- support chat
+@router.post("/api/v1/support")
+async def support(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    visitor = (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
+               or (request.client.host if request.client else "anon")).strip()
+    try:
+        return c.support.reply(d.get("messages") or [], visitor, str(d.get("email", ""))[:200], str(d.get("name", ""))[:80])
+    except ValueError as e:
+        return err(str(e), 422)
+
+
+# ---------------------------------------------------------------- admin (private)
+def admin_ok(request: Request, c: Container) -> JSONResponse | None:
+    import hmac
+    if not c.settings.admin_key:
+        return err("The admin page is switched off. Set KREUU_ADMIN_KEY in Railway to turn it on.", 503)
+    given = request.headers.get("x-admin-key") or request.query_params.get("key", "")
+    if not hmac.compare_digest(given.encode(), c.settings.admin_key.encode()):
+        return err("Wrong admin password.", 401)
+    return None
+
+
+@router.get("/admin", response_class=HTMLResponse)
+def admin_page():
+    from app.api.pages import admin_html
+    return admin_html()
+
+
+@router.get("/api/v1/admin/summary")
+def admin_summary(request: Request, c: Container = Depends(get_container)):
+    if (bad := admin_ok(request, c)):
+        return bad
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    today = datetime.now(ZoneInfo("Africa/Lagos")).strftime("%Y-%m-%d")
+    lists = {k: c.store.signups(k)[::-1] for k in ("waitlist", "partner", "feedback", "support")}
+    return {"counts": {**{k: len(v) for k, v in lists.items()}, "setups": len(c.store.setups()),
+                       "users": len(c.store.users()), "groups": len(c.store.all_settings())},
+            **lists, "setups": c.store.setups(200), "users": c.store.users(200),
+            "groups": [{"group_key": g["group_key"], "name": g.get("group_name", ""), "personality": g.get("persona", ""),
+                        "mode": g.get("reply_mode", "")} for g in c.store.all_settings()],
+            "usage_today": c.store.usage_report(today), "daily_limit": c.settings.daily_group_limit,
+            "alerts": {"email": c.notifier.email_on, "sheet": c.notifier.sheet_on}, "storage": storage_state(c)}
+
+
+@router.get("/api/v1/admin/export/{kind}.csv")
+def admin_export(kind: str, request: Request, c: Container = Depends(get_container)):
+    if (bad := admin_ok(request, c)):
+        return bad
+    import csv
+    import io
+    from datetime import datetime, timezone
+    from fastapi.responses import Response
+    if kind in ("waitlist", "partner", "feedback", "support"):
+        rows = [{"email": r["email"], "date": datetime.fromtimestamp(r["created_at"], timezone.utc).strftime("%Y-%m-%d %H:%M"),
+                 **r["data"]} for r in c.store.signups(kind)]
+    elif kind == "setups":
+        rows = [{k: v for k, v in r.items() if k != "helps"} for r in c.store.setups(5000)]
+    elif kind == "users":
+        rows = [{"email": r["email"], "name": r["name"], "created_at": r["created_at"]} for r in c.store.users(5000)]
+    else:
+        return err("Unknown list.", 404)
+    buf = io.StringIO()
+    fields = sorted({k for r in rows for k in r}, key=lambda k: (k not in ("email", "date", "name"), k))
+    w = csv.DictWriter(buf, fieldnames=fields or ["email"])
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: (", ".join(v) if isinstance(v, list) else v) for k, v in r.items()})
+    return Response(buf.getvalue(), media_type="text/csv",
+                    headers={"content-disposition": f'attachment; filename="kreuu-{kind}.csv"'})
 
 
 # ---------------------------------------------------------------- website
@@ -264,9 +352,25 @@ def group_actions(group_key: str, user: dict = Depends(current_user), c: Contain
 # ---------------------------------------------------------------- Telegram
 @router.post("/webhooks/telegram/{secret}")
 async def telegram_webhook(secret: str, request: Request, c: Container = Depends(get_container)):
-    from app.integrations.telegram.adapter import handle_update
-    if not c.settings.telegram_webhook_secret or secret != c.settings.telegram_webhook_secret:
+    import asyncio
+    import hmac
+    from app.integrations.telegram.adapter import accept_update, handle_update, webhook_secret
+    token = c.settings.telegram_bot_token
+    expected = webhook_secret(token, c.settings.telegram_webhook_secret) if token else ""
+    header = request.headers.get("x-telegram-bot-api-secret-token", "")
+    if not expected or not hmac.compare_digest(secret, expected) or (header and not hmac.compare_digest(header, expected)):
         return err("Not found.", 404)
-    handle_update(await body(request), c)
+    update = await body(request)
+    if accept_update(update):
+        # Reply in the background so Telegram gets its "OK" instantly and never re-sends the message.
+        asyncio.get_running_loop().run_in_executor(None, _safe_handle, handle_update, update, c)
     return {"ok": True}
+
+
+def _safe_handle(fn, update, c):
+    import logging
+    try:
+        fn(update, c)
+    except Exception:
+        logging.getLogger("kreuu.telegram").exception("update failed")
 

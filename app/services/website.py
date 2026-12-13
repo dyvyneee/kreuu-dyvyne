@@ -53,8 +53,12 @@ def _email(data: dict, required: bool = True) -> str:
 
 
 class WebsiteService:
-    def __init__(self, store: SQLStore, settings: Settings):
-        self.store, self.settings = store, settings
+    def __init__(self, store: SQLStore, settings: Settings, notifier=None):
+        self.store, self.settings, self.notifier = store, settings, notifier
+
+    def _tell(self, kind: str, data: dict) -> None:
+        if self.notifier:
+            self.notifier.event(kind, data)
 
     @property
     def base(self) -> str:
@@ -66,9 +70,10 @@ class WebsiteService:
         if data.get("consent") is False:
             raise FormError("Please agree to the privacy policy to join.")
         if not self.store.signup_exists("waitlist", email):
-            self.store.add_signup("waitlist", email, {
-                "name": _clean(data.get("name"), 80), "role": _clean(data.get("role"), 80),
-                "app": _clean(data.get("app"), 40), "source": _clean(data.get("source"), 40)})
+            info = {"name": _clean(data.get("name"), 80), "role": _clean(data.get("role"), 80),
+                    "app": _clean(data.get("app"), 40), "source": _clean(data.get("source"), 40)}
+            self.store.add_signup("waitlist", email, info)
+            self._tell("waitlist", {"email": email, **info})
         return {"ok": True}
 
     def partner(self, data: dict) -> dict:
@@ -78,9 +83,10 @@ class WebsiteService:
         message = _clean(data.get("message"), 2000)
         if len(message) < 10:
             raise FormError("Tell us a little about how you'd like to work with us.")
-        self.store.add_signup("partner", email, {"name": _clean(data.get("name"), 80),
-                                                 "organisation": _clean(data.get("organisation"), 120),
-                                                 "message": message})
+        info = {"name": _clean(data.get("name"), 80), "organisation": _clean(data.get("organisation"), 120),
+                "message": message}
+        self.store.add_signup("partner", email, info)
+        self._tell("partner", {"email": email, **info})
         return {"ok": True}
 
     def feedback(self, data: dict) -> dict:
@@ -88,8 +94,10 @@ class WebsiteService:
         if len(message) < 5:
             raise FormError("Write your suggestion before sending.")
         email = _email(data, required=False)
-        self.store.add_signup("feedback", email or "anonymous", {"name": _clean(data.get("name"), 80),
-                                                                 "message": message})
+        info = {"name": _clean(data.get("name"), 80), "message": message,
+                "rating": _clean(data.get("rating"), 10), "topic": _clean(data.get("topic"), 60)}
+        self.store.add_signup("feedback", email or "anonymous", info)
+        self._tell("feedback", {"email": email or "anonymous", **info})
         return {"ok": True}
 
     # --- setup -> links ------------------------------------------------------
@@ -108,6 +116,8 @@ class WebsiteService:
                  "speak": _clean(data.get("speak"), 30) or "smart", "helps": helps,
                  "memory": data.get("memory") is not False, "app": app}
         setup_id = self.store.create_setup(clean, platform=app)
+        self._tell("setup", {"email": email, "group": group, "app": app, "personality": clean["persona"],
+                             "name": clean["name"], "setup_code": setup_id})
         return self.links(setup_id, app)
 
     def links(self, setup_id: str, app: str = "discord") -> dict:

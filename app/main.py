@@ -40,7 +40,8 @@ async def start_telegram_reminders():
     if not container.settings.telegram_bot_token:
         return
     import asyncio
-    from app.integrations.telegram.adapter import send_due_reminders
+    from app.integrations.telegram.adapter import bootstrap, send_due_reminders
+    await asyncio.to_thread(bootstrap, container)   # username, webhook, /commands, privacy check
 
     async def loop():
         while True:

@@ -58,8 +58,22 @@ class Settings:
 
     # Website / CORS
     cors_origins: tuple[str, ...] = ("*",)
-    contact_email: str = "dyvyddiva@gmail.com"
+    contact_email: str = "hello@kreuu.org"
     public_base_url: str = "http://localhost:8000"
+
+    # Admin + notifications (sign-ups, waitlist, support escalations)
+    admin_key: str = ""                 # password for /admin
+    smtp_host: str = "mail.spacemail.com"
+    smtp_port: int = 465
+    smtp_user: str = "hello@kreuu.org"
+    smtp_password: str = ""             # set in Railway; email alerts are off without it
+    notify_email: str = "hello@kreuu.org"
+    sheets_webhook_url: str = ""        # Google Apps Script web-app URL (see ADMIN.md)
+
+    # Limits
+    daily_group_limit: int = 80         # AI replies per group per day (0 = unlimited)
+    support_daily_limit: int = 30       # support-chat messages per visitor per day
+    reader_url: str = "https://r.jina.ai/"  # full-page reader fallback for links ("" = off)
 
     # Discord
     discord_bot_token: str = ""
@@ -103,7 +117,17 @@ def load_settings() -> Settings:
         jwt_secret=_env("KREUU_JWT_SECRET", "change-me"),
         jwt_ttl_minutes=int(_env("KREUU_JWT_TTL_MINUTES", str(60 * 24 * 7))),
         cors_origins=origins or ("*",),
-        contact_email=_env("KREUU_CONTACT_EMAIL", "dyvyddiva@gmail.com"),
+        contact_email=_env("KREUU_CONTACT_EMAIL", "hello@kreuu.org"),
+        admin_key=_env("KREUU_ADMIN_KEY"),
+        smtp_host=_env("SMTP_HOST", "mail.spacemail.com"),
+        smtp_port=int(_env("SMTP_PORT", "465")),
+        smtp_user=_env("SMTP_USER", "hello@kreuu.org"),
+        smtp_password=_env("SMTP_PASSWORD"),
+        notify_email=_env("KREUU_NOTIFY_EMAIL", "hello@kreuu.org"),
+        sheets_webhook_url=_env("SHEETS_WEBHOOK_URL"),
+        daily_group_limit=int(_env("KREUU_DAILY_GROUP_LIMIT", "80")),
+        support_daily_limit=int(_env("KREUU_SUPPORT_DAILY_LIMIT", "30")),
+        reader_url=_env("KREUU_READER_URL", "https://r.jina.ai/"),
         public_base_url=_public_url(),
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
         discord_client_id=_env("DISCORD_CLIENT_ID"),

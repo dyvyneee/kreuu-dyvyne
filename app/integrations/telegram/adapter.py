@@ -1,19 +1,26 @@
 """KREUU on Telegram (webhook mode).
 
-1. Create a bot with @BotFather, put the token in TELEGRAM_BOT_TOKEN.
-2. In @BotFather: /setprivacy -> Disable, so KREUU can read group messages for context.
-3. Pick a random TELEGRAM_WEBHOOK_SECRET, then register the webhook once:
-   python -m app.integrations.telegram.adapter https://<your-api>
+Setup is automatic: put the token from @BotFather in TELEGRAM_BOT_TOKEN and deploy. On every
+start, `bootstrap()` asks Telegram for the bot's username, registers the webhook at
+<public url>/webhooks/telegram/<secret> (protected by Telegram's secret-token header), and
+publishes the /commands menu. No manual steps.
+
+Recommended in @BotFather: /setprivacy -> Disable, so KREUU can read group messages for
+memory and smart mode. With privacy on it only sees mentions, replies and commands
+(KREUU reports this on /health).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 import sys
+import threading
 import urllib.request
+from collections import OrderedDict
 
-from app.core.ai.types import Attachment, Message, now
+from app.core.ai.types import Attachment, Message, now  # noqa: F401
 
 MAX_FILE = 20 * 1024 * 1024  # Telegram bots can download files up to 20 MB
 
@@ -28,8 +35,23 @@ def _call(token: str, method: str, payload: dict) -> dict:
         return json.loads(resp.read().decode())
 
 
+COMMANDS = [("help", "What KREUU can do"), ("catchup", "What did I miss?"), ("recap", "Recap this week"),
+            ("decisions", "What have we decided?"), ("actions", "Action items"), ("news", "Latest world news"),
+            ("personality", "Meet KREUU's personalities"), ("quiet", "Only reply when mentioned"),
+            ("smart", "Jump in when useful")]
+COMMAND_TEXT = {"help": "help", "catchup": "catch me up", "recap": "recap this week", "decisions": "what have we decided?",
+                "actions": "action items", "news": "what's happening in the world now?",
+                "personality": "personalities", "quiet": "be quiet", "smart": "you can jump in when useful"}
+CMD = re.compile(r"^/([a-z_]+)(?:@(\w+))?(?:\s+(.*))?$", re.I | re.S)
+
+
+def webhook_secret(token: str, configured: str = "") -> str:
+    """Stable secret for the webhook URL and header: configured, or derived from the bot token."""
+    return configured or hashlib.sha256(("kreuu-telegram:" + token).encode()).hexdigest()[:40]
+
+
 def to_message(update: dict, bot_username: str = "", token: str = "") -> Message | None:
-    m = update.get("message") or update.get("edited_message")
+    m = update.get("message")  # edited messages are ignored, so an edit never triggers a second reply
     if not m or not ("text" in m or "caption" in m or "document" in m or "photo" in m):
         return None
     chat, sender = m["chat"], m.get("from", {})
@@ -37,6 +59,11 @@ def to_message(update: dict, bot_username: str = "", token: str = "") -> Message
     attachments = _attachments(m, token) if token else []
     if not text and not attachments:
         return None
+    cmd = CMD.match(text.strip())
+    if cmd and cmd.group(1).lower() != "start" and (not cmd.group(2) or not bot_username
+                                                    or cmd.group(2).lower() == bot_username.lower()):
+        name = cmd.group(1).lower()
+        text = "@KREUU " + (COMMAND_TEXT.get(name, name.replace("_", " ")) + (" " + cmd.group(3) if cmd.group(3) else ""))
     if bot_username:
         text = re.sub(rf"@{re.escape(bot_username)}\b", "@KREUU", text, flags=re.I)
     replied = m.get("reply_to_message") or {}
@@ -85,6 +112,58 @@ def send_due_reminders(container) -> int:
     return sent
 
 
+# ------------------------------------------------------------------ automatic setup
+def bootstrap(container) -> dict:
+    """Run at startup: learn our username, register the webhook, publish commands. Safe to repeat."""
+    from app.core.container import STATUS
+    s = container.settings
+    token = s.telegram_bot_token
+    if not token:
+        STATUS["telegram"] = "off"
+        return {}
+    try:
+        me = _call(token, "getMe", {})["result"]
+    except Exception as exc:
+        STATUS["telegram"] = f"error: Telegram rejected the token or is unreachable ({str(exc)[:80]})"
+        return {}
+    STATUS["telegram_username"] = me.get("username", "")
+    reads_all = bool(me.get("can_read_all_group_messages"))
+    base = s.public_base_url.rstrip("/")
+    hook = "not registered (needs an https public address)"
+    if base.startswith("https://"):
+        url = f"{base}/webhooks/telegram/{webhook_secret(token, s.telegram_webhook_secret)}"
+        try:
+            ok = _call(token, "setWebhook", {"url": url, "secret_token": webhook_secret(token, s.telegram_webhook_secret),
+                                             "allowed_updates": ["message", "my_chat_member"],
+                                             "drop_pending_updates": False}).get("ok")
+            hook = "registered" if ok else "Telegram refused the webhook"
+        except Exception as exc:
+            hook = f"failed ({str(exc)[:80]})"
+        _call_safe(token, "setMyCommands", {"commands": [{"command": c, "description": d} for c, d in COMMANDS]})
+    STATUS["telegram"] = (f"online as @{me.get('username')} · webhook {hook} · " +
+                          ("reads group messages" if reads_all else
+                           "privacy mode ON: only sees mentions/replies/commands (turn off in @BotFather → /setprivacy)"))
+    return me
+
+
+_seen_updates: "OrderedDict[int, bool]" = OrderedDict()
+_seen_lock = threading.Lock()
+
+
+def accept_update(update: dict) -> bool:
+    """False if we've already handled this update (Telegram retries when we're slow)."""
+    uid = update.get("update_id")
+    if uid is None:
+        return True
+    with _seen_lock:
+        if uid in _seen_updates:
+            return False
+        _seen_updates[uid] = True
+        while len(_seen_updates) > 2000:
+            _seen_updates.popitem(last=False)
+    return True
+
+
 START = re.compile(r"^/start(?:@\w+)?(?:\s+([a-f0-9]{8,16}))?\s*$", re.I)
 
 
@@ -92,15 +171,16 @@ def handle_update(update: dict, container) -> None:
     token = container.settings.telegram_bot_token
     if not token:
         return
-    # KREUU was added to a group (without a setup code): say hello.
+    # KREUU was added to a group: always announce that a bot has joined.
     member = update.get("my_chat_member")
     if member and member.get("new_chat_member", {}).get("status") in ("member", "administrator") \
             and member.get("old_chat_member", {}).get("status") in ("left", "kicked"):
         chat = member["chat"]
-        _send(token, chat["id"], "Hi everyone 👋 I'm KREUU, your group's AI teammate. "
-                                 "Mention @KREUU any time, or say “@KREUU help” to see what I can do.")
+        if chat.get("type") != "private":
+            _send(token, chat["id"], join_announcement(chat.get("title", "")))
         return
-    msg = to_message(update, container.settings.telegram_bot_username, token)
+    from app.core.container import STATUS
+    msg = to_message(update, container.settings.telegram_bot_username or STATUS.get("telegram_username", ""), token)
     if not msg:
         return
     m = START.match(msg.text.strip())
@@ -135,6 +215,14 @@ def _handle_start(container, msg: Message, code: str | None) -> None:
                                     "Mention @KREUU any time, or say “@KREUU help” to see what I can do.")
 
 
+def join_announcement(group: str = "") -> str:
+    return ("🤖 Heads up, everyone: a bot has joined" + (f" {group}" if group else " this group") + ". I'm KREUU, an AI "
+            "teammate. I can read messages in this group so I can catch people up, save decisions and answer when "
+            "you mention @KREUU. I only remember things inside this group.\n\n"
+            "Try: @KREUU help · @KREUU catch me up · @KREUU be quiet (I'll only reply when mentioned).\n"
+            "Admins can remove me any time. Questions: hello@kreuu.org")
+
+
 def _call_safe(token: str, method: str, payload: dict) -> None:
     try:
         _call(token, method, payload)
@@ -161,9 +249,6 @@ def _send(token: str, chat_id: int, text: str, reply_to: int | None = None) -> N
             break
 
 
-if __name__ == "__main__":  # register webhook
+if __name__ == "__main__":  # manual re-run of the automatic setup
     from app.core.container import get_container
-    c = get_container()
-    base = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else c.settings.public_base_url
-    url = f"{base}/webhooks/telegram/{c.settings.telegram_webhook_secret}"
-    print(_call(c.settings.telegram_bot_token, "setWebhook", {"url": url, "allowed_updates": ["message", "my_chat_member"]}))
+    print(bootstrap(get_container()))

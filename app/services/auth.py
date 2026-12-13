@@ -52,7 +52,7 @@ def validate_registration(email: str, password: str) -> None:
 
 
 class AuthService:
-    def __init__(self, store: SQLStore, secret: str, ttl_minutes: int = 60 * 24 * 7):
+    def __init__(self, store: SQLStore, secret: str, ttl_minutes: int = 60 * 24 * 7, notifier=None):
         if secret in ("", "change-me") and os.environ.get("KREUU_ENV") == "production":
             raise RuntimeError("Set KREUU_JWT_SECRET before running in production.")
         if secret in ("", "change-me"):
@@ -60,13 +60,15 @@ class AuthService:
             logging.getLogger("kreuu.auth").warning(
                 "KREUU_JWT_SECRET not set: using a temporary secret (sign-ins reset on restart).")
             secret = secrets.token_urlsafe(48)
-        self.store, self.secret, self.ttl = store, secret, ttl_minutes
+        self.store, self.secret, self.ttl, self.notifier = store, secret, ttl_minutes, notifier
 
     def register(self, email: str, password: str, name: str = "") -> dict:
         validate_registration(email, password)
         if self.store.user_by_email(email):
             raise AuthError("An account with this email already exists. Sign in instead.", 409)
         uid = self.store.create_user(email, name.strip()[:80], hash_password(password))
+        if self.notifier:
+            self.notifier.event("user", {"email": email.lower(), "name": name.strip()[:80]})
         return self._session(uid)
 
     def login(self, email: str, password: str) -> dict:

@@ -135,3 +135,67 @@ def message_page(title: str, text: str, ok: bool = True) -> str:
 <div class="card"><h1>{html.escape(title)}</h1><p>{text}</p>
 <p><a href="https://kreuu.org/#/get-started" style="color:var(--lime)">{'Back to KREUU' if ok else 'Get a new link'}</a></p></div></main>
 <script>{STARS_JS}</script></body></html>"""
+
+
+def admin_html() -> str:
+    """Private dashboard: everyone who signed up, set up a group, gave feedback or needs support."""
+    return """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>KREUU admin</title>""" + FONTS + """
+<style>
+:root{--ink:#17162F;--muted:#5A6450;--line:#E1ECD3;--lime:#E2F7B5;--bg:#F6FBEF}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Geist Variable',system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 24px;background:#fff;border-bottom:1px solid var(--line)}
+h1{font:600 1.15rem 'Unbounded Variable',sans-serif;margin:0}
+main{max-width:1200px;margin:0 auto;padding:24px}
+.login{max-width:380px;margin:12vh auto;background:#fff;border-radius:20px;padding:28px;box-shadow:0 0 0 1px var(--line)}
+input{font:inherit;width:100%;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;margin:10px 0}
+button,.btn{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:12px;padding:10px 16px;background:var(--ink);color:var(--lime);text-decoration:none;display:inline-block}
+.btn.light{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.card{background:#fff;border-radius:16px;padding:16px;box-shadow:0 0 0 1px var(--line)}
+.card b{display:block;font:600 1.7rem 'Unbounded Variable',sans-serif}.card span{color:var(--muted);font-size:.88rem}
+.note{padding:12px 16px;border-radius:12px;margin-bottom:12px;font-size:.92rem}.warn{background:#FFF4E5;color:#7A4A00}.ok{background:#E9F8E1;color:#2F5D24}
+nav.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+nav.tabs button{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line)}nav.tabs button[aria-selected=true]{background:var(--ink);color:var(--lime)}
+.panel{background:#fff;border-radius:16px;box-shadow:0 0 0 1px var(--line);overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{position:sticky;top:0;background:#FBFEF6;font-weight:600}td.long{max-width:420px;white-space:pre-wrap}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px;border-bottom:1px solid var(--line)}
+.err{color:#B42318}
+</style></head><body>
+<header><h1>KREUU admin</h1><div><button class="light" id="refresh" hidden>Refresh</button> <button class="light" id="out" hidden>Sign out</button></div></header>
+<div id="login" class="login"><h2 style="margin:0 0 6px;font:600 1.1rem 'Unbounded Variable',sans-serif">Sign in</h2>
+<p style="color:#5A6450;margin:0">Enter the admin password (KREUU_ADMIN_KEY in Railway).</p>
+<form id="f"><input id="k" type="password" autocomplete="current-password" placeholder="Admin password" required><button>Open dashboard</button></form>
+<p class="err" id="e" role="alert"></p></div>
+<main id="app" hidden></main>
+<script>
+const $=s=>document.querySelector(s); let KEY=sessionStorage.getItem('kreuu-admin')||'';
+const esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const when=t=>t?new Date(t*1000).toLocaleString('en-GB',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+async function load(){ const r=await fetch('/api/v1/admin/summary',{headers:{'x-admin-key':KEY}}); const d=await r.json();
+  if(!r.ok){ $('#e').textContent=d.error||'Could not sign in.'; sessionStorage.removeItem('kreuu-admin'); $('#login').hidden=false; $('#app').hidden=true; return; }
+  sessionStorage.setItem('kreuu-admin',KEY); $('#login').hidden=true; $('#app').hidden=false; $('#refresh').hidden=$('#out').hidden=false; render(d); }
+const TABS=[['waitlist','Waitlist',r=>[r.email,r.data.name,r.data.app,r.data.source,when(r.created_at)],['Email','Name','App','From','When']],
+ ['setups','Group setups',r=>[r.email,r.group_name,r.platform,r.persona,r.status+(r.group_key?' ('+r.group_key+')':''),when(r.created_at)],['Email','Group','App','Personality','Status','When']],
+ ['feedback','Feedback & reviews',r=>[r.email,r.data.rating,r.data.message,when(r.created_at)],['Email','Rating','Message','When']],
+ ['support','Support escalations',r=>[r.email,r.data.last_message,r.data.transcript,when(r.created_at)],['Email','Last message','Conversation','When']],
+ ['partner','Partners',r=>[r.email,r.data.name,r.data.organisation,r.data.message,when(r.created_at)],['Email','Name','Organisation','Message','When']],
+ ['users','Accounts',r=>[r.email,r.name,when(r.created_at)],['Email','Name','When']]];
+function render(d){ const c=d.counts;
+  const store=d.storage.startsWith('persistent')||d.storage==='local'?'':`<div class="note warn">⚠️ Storage is ${esc(d.storage)}</div>`;
+  const alerts=`<div class="note ${d.alerts.email&&d.alerts.sheet?'ok':'warn'}">Alerts: email to hello@kreuu.org is <b>${d.alerts.email?'on':'off'}</b> · Google Sheet is <b>${d.alerts.sheet?'on':'off'}</b>${d.alerts.email&&d.alerts.sheet?'':' (see ADMIN.md to switch on)'}</div>`;
+  $('#app').innerHTML=store+alerts+`<div class="cards">${[['waitlist','On the waitlist'],['setups','Groups set up'],['groups','Groups connected'],['feedback','Feedback & reviews'],['support','Support escalations'],['partner','Partner requests'],['users','Accounts']].map(([k,l])=>`<div class="card"><b>${c[k]||0}</b><span>${l}</span></div>`).join('')}</div>
+  <nav class="tabs" role="tablist">${TABS.map(([k,l],i)=>`<button role="tab" data-t="${k}" aria-selected="${i?'false':'true'}">${l}</button>`).join('')}<button role="tab" data-t="usage" aria-selected="false">Groups & today's usage</button></nav><div class="panel" id="p"></div>`;
+  const show=k=>{ document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===k));
+    if(k==='usage'){ const used=Object.fromEntries(d.usage_today);
+      $('#p').innerHTML=`<div class="bar"><b>Groups</b><span>Daily limit: ${d.daily_limit||'none'} AI replies per group</span></div><table><tr><th>Group</th><th>Name</th><th>Personality</th><th>Mode</th><th>Used today</th></tr>${d.groups.map(g=>`<tr><td>${esc(g.group_key)}</td><td>${esc(g.name)}</td><td>${esc(g.personality)}</td><td>${esc(g.mode)}</td><td>${used[g.group_key]||0}</td></tr>`).join('')||'<tr><td colspan=5>No groups yet.</td></tr>'}</table>`; return; }
+    const [key,label,row,head]=TABS.find(t=>t[0]===k); const list=d[key]||[];
+    $('#p').innerHTML=`<div class="bar"><b>${label} (${list.length})</b><a class="btn light" href="/api/v1/admin/export/${key}.csv?key=${encodeURIComponent(KEY)}">Download CSV</a></div>
+      <table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${list.map(r=>`<tr>${row(r).map((v,i)=>`<td class="${String(v).length>60?'long':''}">${esc(v)}</td>`).join('')}</tr>`).join('')||`<tr><td colspan=${head.length}>Nothing yet.</td></tr>`}</table>`; };
+  document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>show(b.dataset.t)); show('waitlist'); }
+$('#f').onsubmit=e=>{e.preventDefault(); KEY=$('#k').value; $('#e').textContent=''; load();};
+$('#refresh').onclick=load; $('#out').onclick=()=>{sessionStorage.removeItem('kreuu-admin'); location.reload();};
+if(KEY) load();
+</script></body></html>"""
