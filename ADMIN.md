@@ -82,7 +82,7 @@ To change it, set `KREUU_DAILY_GROUP_LIMIT` (for example `150`). The website hel
 
 ## 5c. "My groups" (the people's dashboard)
 
-Everyone who sets KREUU up can change its settings later at **/#/dashboard** ("My groups" in the menu): personality, when it replies, reply length, language, time zone, notes, and clearing its memory. The browser they used remembers their groups. On another device they enter their setup email and get a private link, which needs email alerts (step 2) to be switched on. No passwords: only the person with the link, or the email inbox, can change a group.
+Everyone who sets KREUU up can change its settings later at **/#/dashboard** ("My groups" in the menu): personality, when it replies, reply length, language, time zone, notes, and clearing its memory. The browser they used remembers their groups. On another device they sign in with a **6-digit code** emailed to their setup address (it works for 10 minutes and once only, and 5 wrong tries cancel it). This needs email (step 2) to be switched on. No passwords: only the person with the link, or the email inbox, can change a group.
 
 ## 6. Telegram
 

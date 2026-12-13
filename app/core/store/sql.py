@@ -78,6 +78,9 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS manage_keys (
         key_hash TEXT PRIMARY KEY, setup_id TEXT NOT NULL, created_at BIGINT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS ix_manage_setup ON manage_keys (setup_id)",
+    """CREATE TABLE IF NOT EXISTS email_codes (
+        email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at BIGINT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0)""",
 ]
 
 
@@ -417,6 +420,21 @@ class SQLStore:
             if len(out) >= limit:
                 break
         return out
+
+    def save_email_code(self, email: str, code_hash: str, expires_at: int) -> None:
+        self._exec("INSERT INTO email_codes (email, code_hash, expires_at, attempts) VALUES (?,?,?,0) "
+                   "ON CONFLICT (email) DO UPDATE SET code_hash=excluded.code_hash, "
+                   "expires_at=excluded.expires_at, attempts=0", (email, code_hash, expires_at))
+
+    def email_code(self, email: str) -> dict | None:
+        rows = self._rows("SELECT code_hash, expires_at, attempts FROM email_codes WHERE email=?", (email,))
+        return {"code_hash": rows[0][0], "expires_at": rows[0][1], "attempts": rows[0][2]} if rows else None
+
+    def bump_code_attempts(self, email: str) -> None:
+        self._exec("UPDATE email_codes SET attempts=attempts+1 WHERE email=?", (email,))
+
+    def delete_email_code(self, email: str) -> None:
+        self._exec("DELETE FROM email_codes WHERE email=?", (email,))
 
     def update_setup_data(self, setup_id: str, data: dict) -> None:
         self._exec("UPDATE setups SET data=? WHERE id=?", (json.dumps(data), setup_id))
