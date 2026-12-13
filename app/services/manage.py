@@ -156,7 +156,64 @@ class ManageService:
                   "action_items": self.store.clear_action_items(gk)}
         return {"ok": True, "cleared": counts}
 
-    # ---------------------------------------------------------------- email
+    # ---------------------------------------------------------------- email code sign-in
+    CODE_MINUTES = 10
+    CODE_TRIES = 5
+
+    def _throttle(self, email: str, visitor: str) -> None:
+        now = time.time()
+        for who in (email, "ip:" + visitor):
+            recent = [t for t in self._email_asks.get(who, []) if now - t < 3600]
+            if len(recent) >= 5:
+                raise FormError("Too many codes asked for. Check your inbox (and spam), or try again in an hour.")
+            self._email_asks[who] = recent + [now]
+
+    def send_code(self, email: str, visitor: str = "") -> dict:
+        """Email a 6-digit sign-in code. Same answer whether or not the email has set KREUU up."""
+        email = (email or "").strip().lower()
+        if not EMAIL_RE.match(email):
+            raise FormError("Enter the email you used when setting up KREUU.")
+        if not (self.notifier and self.notifier.email_on):
+            return {"ok": True, "email_off": True,
+                    "message": "Sign-in codes aren't switched on yet. Email hello@kreuu.org and the team will help."}
+        self._throttle(email, visitor)
+        if self.store.setups_for_email(email):
+            code = f"{secrets.randbelow(10**6):06d}"
+            self.store.save_email_code(email, key_hash(email + ":" + code), int(time.time()) + self.CODE_MINUTES * 60)
+            self.notifier.mail_person(
+                email, f"{code} is your KREUU code",
+                f"Your KREUU sign-in code is:\n\n    {code}\n\nIt works for {self.CODE_MINUTES} minutes. "
+                "Type it on the KREUU website to manage your groups.\n\n"
+                "Didn't ask for this? You can ignore this email; nobody can sign in without the code.\n\n"
+                "KREUU · hello@kreuu.org")
+        return {"ok": True, "message": "If that email has set up KREUU, we've sent it a 6-digit code."}
+
+    def verify_code(self, email: str, code: str) -> dict:
+        """Right code: hand back a private key for every group this email set up."""
+        email = (email or "").strip().lower()
+        code = re.sub(r"\D", "", code or "")
+        rec = self.store.email_code(email)
+        wrong = FormError("That code isn't right. Check the latest email from KREUU, or ask for a new code.")
+        if not rec or len(code) != 6:
+            raise wrong
+        if rec["expires_at"] < time.time():
+            self.store.delete_email_code(email)
+            raise FormError("That code has expired. Ask for a new one.")
+        if rec["attempts"] >= self.CODE_TRIES:
+            self.store.delete_email_code(email)
+            raise FormError("Too many wrong tries. Ask for a new code.")
+        if not secrets.compare_digest(rec["code_hash"], key_hash(email + ":" + code)):
+            self.store.bump_code_attempts(email)
+            raise wrong
+        self.store.delete_email_code(email)   # one use only
+        keys = []
+        for sid in self.store.setups_for_email(email)[:20]:
+            s = self.store.get_setup(sid)
+            if s and s["status"] != "deleted":
+                keys.append(self.new_key(sid))
+        return {"ok": True, "keys": keys}
+
+    # ---------------------------------------------------------------- email links
     def email_links(self, email: str, visitor: str = "") -> dict:
         """Email fresh dashboard links for every group set up with this address.
         Always answers the same way, so nobody can use it to check who signed up."""

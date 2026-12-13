@@ -162,6 +162,24 @@ async def manage_forget(request: Request, c: Container = Depends(get_container))
         return err(str(e), 422)
 
 
+@router.post("/api/v1/manage/code")
+async def manage_code(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    try:
+        return c.manage.send_code(str(d.get("email", ""))[:250], _visitor(request))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/manage/verify")
+async def manage_verify(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    try:
+        return c.manage.verify_code(str(d.get("email", ""))[:250], str(d.get("code", ""))[:12])
+    except FormError as e:
+        return err(str(e), 422)
+
+
 @router.post("/api/v1/manage/email")
 async def manage_email(request: Request, c: Container = Depends(get_container)):
     d = await body(request)

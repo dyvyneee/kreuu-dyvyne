@@ -710,7 +710,8 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 .dash-empty,.dash-mail{background:#fff;border-radius:24px;padding:clamp(18px,3vw,30px);box-shadow:0 0 0 1px #E3F0D2;margin-top:20px}
 .dash-empty h2,.dash-mail h2{font-family:var(--display);font-weight:500;font-size:1.25rem;margin:0 0 8px}
 .dash-empty p,.dash-mail p{color:var(--muted);margin:0 0 14px}
-.dash-mail-row{display:flex;gap:10px;flex-wrap:wrap}.dash-mail-row .input{flex:1 1 220px}
+.dash-mail-row{display:flex;gap:10px;flex-wrap:wrap}.dash-mail-row[hidden]{display:none}.dash-mail-row .input{flex:1 1 220px}
+.dash-code{font:600 1.3rem ui-monospace,monospace;letter-spacing:.3em;max-width:12ch;flex:0 1 12ch !important}
 .dash-fine{font-size:.82rem;color:var(--muted);margin-top:18px;max-width:680px}
 @media (max-width:700px){.dash{padding:36px 0 80px}.dash-grid{grid-template-columns:1fr}.dash-stats{grid-template-columns:1fr 1fr 1fr;gap:6px}.dash-stats dd{font-size:1rem}.dash-card>header{flex-direction:column}}
 </style>
@@ -1720,15 +1721,19 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
       <div id="dashList" class="dash-list" aria-live="polite"></div>
       <div class="dash-empty" id="dashEmpty" hidden>
         <h2>No groups on this device yet</h2>
-        <p>Groups you set up on this device appear here automatically. Set KREUU up on another phone or laptop? Get your private dashboard link by email.</p>
+        <p>Groups you set up on this device appear here automatically. Set KREUU up on another phone or laptop? Sign in below with your email.</p>
         <a class="btn btn-primary" href="#/start">Set up KREUU for a group</a>
       </div>
       <form class="dash-mail" id="dashMail" novalidate>
-        <h2>Get your dashboard link by email</h2>
-        <p>Enter the email you used when you set KREUU up. We'll send a private link for each of your groups.</p>
-        <div class="dash-mail-row"><label class="sr" for="dashEmail">Your email</label>
+        <h2>Sign in with your email</h2>
+        <p id="dashMailLede">Enter the email you used when you set KREUU up. We'll send you a 6-digit code.</p>
+        <div class="dash-mail-row" id="dashEmailRow"><label class="sr" for="dashEmail">Your email</label>
           <input class="input" id="dashEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
-          <button class="btn btn-primary" type="submit">Email my link</button></div>
+          <button class="btn btn-primary" type="submit">Send my code</button></div>
+        <div class="dash-mail-row" id="dashCodeRow" hidden><label class="sr" for="dashCode">6-digit code</label>
+          <input class="input dash-code" id="dashCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456">
+          <button class="btn btn-primary" type="submit">Sign in</button>
+          <button class="btn btn-ghost" type="button" id="dashBack">Use another email</button></div>
         <p class="dash-msg" id="dashMailMsg" role="status"></p>
       </form>
       <p class="dash-fine">Anyone with your dashboard link can change your group's settings, so keep it to yourself. When KREUU is removed from a group, everything it kept about that group is deleted after 30 days.</p>
@@ -2566,11 +2571,30 @@ function dashCard(g){
   return el;
 }
 (() => { const f = $('#dashMail'); if (!f) return;
-  f.addEventListener('submit', async e => { e.preventDefault(); const m = $('#dashMailMsg'), email = $('#dashEmail').value.trim();
+  const m = $('#dashMailMsg'), er = $('#dashEmailRow'), cr = $('#dashCodeRow'), code = $('#dashCode');
+  let email = '';
+  const step = s => { er.hidden = s !== 'email'; cr.hidden = s !== 'code';
+    $('#dashMailLede').textContent = s === 'code' ? 'Check your inbox (and spam) for a 6-digit code from KREUU. It works for 10 minutes.' : 'Enter the email you used when you set KREUU up. We’ll send you a 6-digit code.';
+    (s === 'code' ? code : $('#dashEmail')).focus(); };
+  $('#dashBack').onclick = () => { m.textContent = ''; code.value = ''; step('email'); };
+  code.addEventListener('input', () => { if (code.value.replace(/\D/g,'').length === 6) f.requestSubmit(); });
+  f.addEventListener('submit', async e => { e.preventDefault();
+    if (!cr.hidden){
+      const c = code.value.replace(/\D/g,''); if (c.length !== 6){ m.textContent = 'Enter the 6 digits from the email.'; return; }
+      const b = $('#dashCodeRow .btn-primary'); b.disabled = true; m.textContent = 'Checking…';
+      try { const d = await api('/api/v1/manage/verify', {email, code:c});
+        (d.keys || []).forEach(rememberKey); code.value = ''; step('email');
+        m.textContent = d.keys && d.keys.length ? 'You’re signed in. Your groups are above.' : 'Signed in, but there are no groups for this email.';
+        await openDashboard(new URLSearchParams()); $('#dashList').scrollIntoView({behavior: reduce?'auto':'smooth'}); }
+      catch(ex){ m.textContent = ex.message; } finally { b.disabled = false; }
+      return; }
+    email = $('#dashEmail').value.trim();
     if (!EMAIL_RE.test(email)){ m.textContent = 'Enter a valid email address.'; return; }
-    const b = $('button', f); b.disabled = true; m.textContent = 'Sending…';
-    try { const d = await api('/api/v1/manage/email', {email});
-      m.textContent = d.demo ? 'This works on the live KREUU site.' : d.email_off ? 'Email links aren’t switched on yet. Write to '+CFG.CONTACT_EMAIL+' and the team will help.' : d.message; }
+    const b = $('#dashEmailRow button'); b.disabled = true; m.textContent = 'Sending…';
+    try { const d = await api('/api/v1/manage/code', {email});
+      if (d.demo){ m.textContent = 'This works on the live KREUU site.'; return; }
+      if (d.email_off){ m.textContent = d.message; return; }
+      m.textContent = ''; step('code'); }
     catch(ex){ m.textContent = ex.message; } finally { b.disabled = false; } }); })();
 
 /* ---------- Simple front door: get a KREUU link in one step ---------- */

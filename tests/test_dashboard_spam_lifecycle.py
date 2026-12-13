@@ -148,3 +148,47 @@ def test_telegram_removal_schedules_deletion(client, monkeypatch):
             "old_chat_member": {"status": "left"}, "new_chat_member": {"status": "member"}}}
     adapter.handle_update(back, c)
     assert c.store.removed_groups() == []
+
+
+def test_sign_in_with_a_six_digit_email_code(client, monkeypatch):
+    from app.core.container import get_container
+    c = get_container()
+    client.post("/api/v1/setups", json={"email": "Ada@X.co", "app": "discord", "group_name": "Crew"})
+    client.post("/api/v1/setups", json={"email": "ada@x.co", "app": "telegram", "group_name": "Family"})
+    sent = []
+    monkeypatch.setattr(type(c.notifier), "email_on", property(lambda self: True))
+    monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: sent.append((to, subj)))
+    a = client.post("/api/v1/manage/code", json={"email": "ada@x.co"}).json()
+    b = client.post("/api/v1/manage/code", json={"email": "ghost@x.co"}).json()
+    assert a == b and len(sent) == 1                                   # nothing reveals who signed up
+    code = sent[0][1].split()[0]
+    assert len(code) == 6 and code.isdigit()
+    wrong = "000000" if code != "000000" else "111111"
+    assert client.post("/api/v1/manage/verify", json={"email": "ada@x.co", "code": wrong}).status_code == 422
+    ok = client.post("/api/v1/manage/verify", json={"email": " ADA@x.co", "code": code[:3] + " " + code[3:]}).json()
+    assert len(ok["keys"]) == 2
+    names = {g["group_name"] for g in client.post("/api/v1/manage/view", json={"keys": ok["keys"]}).json()["groups"]}
+    assert names == {"Crew", "Family"}
+    assert client.post("/api/v1/manage/verify", json={"email": "ada@x.co", "code": code}).status_code == 422  # one use
+
+
+def test_code_locks_after_five_wrong_tries_and_expires(client, monkeypatch):
+    from app.core.container import get_container
+    c = get_container()
+    client.post("/api/v1/setups", json={"email": "bo@x.co", "app": "discord", "group_name": "Crew"})
+    sent = []
+    monkeypatch.setattr(type(c.notifier), "email_on", property(lambda self: True))
+    monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: sent.append(subj))
+    client.post("/api/v1/manage/code", json={"email": "bo@x.co"})
+    code = sent[-1].split()[0]
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(5):
+        client.post("/api/v1/manage/verify", json={"email": "bo@x.co", "code": wrong})
+    r = client.post("/api/v1/manage/verify", json={"email": "bo@x.co", "code": code})
+    assert r.status_code == 422 and "Too many" in r.json()["error"]
+    client.post("/api/v1/manage/code", json={"email": "bo@x.co"})
+    code = sent[-1].split()[0]
+    import app.services.manage as m
+    monkeypatch.setattr(m.time, "time", lambda: 10**11)
+    r = client.post("/api/v1/manage/verify", json={"email": "bo@x.co", "code": code})
+    assert r.status_code == 422 and "expired" in r.json()["error"]
