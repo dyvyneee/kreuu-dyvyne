@@ -710,9 +710,29 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 .dash-empty,.dash-mail{background:#fff;border-radius:24px;padding:clamp(18px,3vw,30px);box-shadow:0 0 0 1px #E3F0D2;margin-top:20px}
 .dash-empty h2,.dash-mail h2{font-family:var(--display);font-weight:500;font-size:1.25rem;margin:0 0 8px}
 .dash-empty p,.dash-mail p{color:var(--muted);margin:0 0 14px}
-.dash-mail-row{display:flex;gap:10px;flex-wrap:wrap}.dash-mail-row .input{flex:1 1 220px}
+.dash-mail-row{display:flex;gap:10px;flex-wrap:wrap}.dash-mail-row[hidden]{display:none}.dash-mail-row .input{flex:1 1 220px}
+.dash-code{font:600 1.3rem ui-monospace,monospace;letter-spacing:.3em;max-width:12ch;flex:0 1 12ch !important}
 .dash-fine{font-size:.82rem;color:var(--muted);margin-top:18px;max-width:680px}
 @media (max-width:700px){.dash{padding:36px 0 80px}.dash-grid{grid-template-columns:1fr}.dash-stats{grid-template-columns:1fr 1fr 1fr;gap:6px}.dash-stats dd{font-size:1rem}.dash-card>header{flex-direction:column}}
+
+/* ===== Verified setup + live status ===== */
+.s-verify h2{margin:0 0 8px}.s-verify p{color:#4A5140;margin:0 0 14px}
+.s-code-in{font:600 1.5rem ui-monospace,monospace;letter-spacing:.35em;text-align:center;max-width:14ch}
+.s-verify-more{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px}
+.s-signed{font-size:.88rem;color:#4A5140;margin:8px 0 0}.s-link{background:none;border:0;padding:0;color:var(--violet-ink,#5B45D6);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.s-status{display:flex;align-items:center;gap:10px;background:#F4FBEA;border-radius:14px;padding:12px 14px;margin:14px 0;font-size:.95rem}
+.s-status.ok{background:#E2F7B5;color:#2F5D24}
+.dash-live{display:inline-block;width:10px;height:10px;border-radius:50%;background:#2F5D24;box-shadow:0 0 0 0 rgba(47,93,36,.5);animation:livePulse 1.6s infinite;flex:none;vertical-align:middle}
+@keyframes livePulse{0%{box-shadow:0 0 0 0 rgba(47,93,36,.45)}70%{box-shadow:0 0 0 10px rgba(47,93,36,0)}100%{box-shadow:0 0 0 0 rgba(47,93,36,0)}}
+@media (prefers-reduced-motion:reduce){.dash-live{animation:none}}
+.dash-account{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:#fff;border-radius:18px;padding:12px 16px;box-shadow:0 0 0 1px #E3F0D2;margin-bottom:18px}
+.dash-account[hidden]{display:none}.dash-acct-acts{display:flex;gap:8px;flex-wrap:wrap}
+.dash-who{font-size:.88rem;color:#2F5D24;margin:4px 0 0}
+.dash-steps{background:#F7FBF1;border-radius:16px;padding:14px 16px;margin:0 0 16px}.dash-steps p{margin:0 0 10px}.dash-steps .btn{margin:0 0 12px}
+.dash-fallback{font-size:.85rem;color:var(--muted)}.dash-fallback code{background:#fff;border:1px solid #DCEBC8;border-radius:8px;padding:2px 6px;font-size:.85rem}
+.dash-edit>summary{cursor:pointer;font-weight:650;margin:4px 0 14px}
+.dash-mail[hidden],.dash-empty[hidden]{display:none}
+.dash-list{margin-top:4px}
 </style>
 <style>
 /* ===== Demo: simulated chat app (night theme) ===== */
@@ -1513,9 +1533,19 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
           <fieldset class="s-personas"><legend>KREUU's personality</legend><div id="sPersonas"></div></fieldset>
           <label class="s-label" for="sEmail">Your email</label>
           <input class="input" id="sEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+          <p class="s-signed" id="sSigned" hidden></p>
           <p class="s-err" id="sErr" role="alert"></p>
           <button class="btn btn-primary s-go" type="submit" id="sGo">Get my KREUU link</button>
-          <p class="s-fine">We only email you about KREUU. <a href="#/privacy">Privacy</a></p>
+          <p class="s-fine">We'll send a 6-digit code to confirm your email. We only email you about KREUU. <a href="#/privacy">Privacy</a></p>
+        </div>
+        <div class="s-verify" id="startVerify" hidden>
+          <h2>Confirm your email</h2>
+          <p id="sVerifyLede"></p>
+          <label class="s-label" for="sCode">6-digit code</label>
+          <input class="input s-code-in" id="sCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000">
+          <p class="s-err" id="sVerifyErr" role="alert"></p>
+          <button class="btn btn-primary s-go" type="button" id="sVerifyGo">Confirm and get my link</button>
+          <div class="s-verify-more"><button type="button" class="s-again" id="sResend">Send a new code</button><button type="button" class="s-again" id="sChange">Change email</button></div>
         </div>
         <div class="s-done" id="startDone" hidden tabindex="-1"></div>
       </form>
@@ -1717,21 +1747,26 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         <h1 class="display">Your groups</h1>
         <p class="lede">Change how KREUU behaves in each group you set up: its personality, when it speaks and what it remembers. Changes apply straight away.</p>
       </header>
-      <div id="dashList" class="dash-list" aria-live="polite"></div>
-      <div class="dash-empty" id="dashEmpty" hidden>
-        <h2>No groups on this device yet</h2>
-        <p>Groups you set up on this device appear here automatically. Set KREUU up on another phone or laptop? Get your private dashboard link by email.</p>
-        <a class="btn btn-primary" href="#/start">Set up KREUU for a group</a>
-      </div>
+      <div class="dash-account" id="dashAccount" hidden></div>
       <form class="dash-mail" id="dashMail" novalidate>
-        <h2>Get your dashboard link by email</h2>
-        <p>Enter the email you used when you set KREUU up. We'll send a private link for each of your groups.</p>
-        <div class="dash-mail-row"><label class="sr" for="dashEmail">Your email</label>
+        <h2>Sign in to see your groups</h2>
+        <p id="dashMailLede">Enter the email you used when you set KREUU up. We'll send you a 6-digit code.</p>
+        <div class="dash-mail-row" id="dashEmailRow"><label class="sr" for="dashEmail">Your email</label>
           <input class="input" id="dashEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
-          <button class="btn btn-primary" type="submit">Email my link</button></div>
+          <button class="btn btn-primary" type="submit">Send my code</button></div>
+        <div class="dash-mail-row" id="dashCodeRow" hidden><label class="sr" for="dashCode">6-digit code</label>
+          <input class="input dash-code" id="dashCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456">
+          <button class="btn btn-primary" type="submit">Sign in</button>
+          <button class="btn btn-ghost" type="button" id="dashBack">Use another email</button></div>
         <p class="dash-msg" id="dashMailMsg" role="status"></p>
       </form>
-      <p class="dash-fine">Anyone with your dashboard link can change your group's settings, so keep it to yourself. When KREUU is removed from a group, everything it kept about that group is deleted after 30 days.</p>
+      <div id="dashList" class="dash-list" aria-live="polite"></div>
+      <div class="dash-empty" id="dashEmpty" hidden>
+        <h2>No groups yet</h2>
+        <p>Set KREUU up for a group and it appears here, with live status once KREUU joins.</p>
+        <a class="btn btn-primary" href="#/start">Set up KREUU for a group</a>
+      </div>
+      <p class="dash-fine">You stay signed in on this device for 30 days. Only you (with codes sent to your email) can change your groups. When KREUU is removed from a group, everything it kept about that group is deleted after 30 days.</p>
     </div>
   </section>
 </div>
@@ -1976,7 +2011,7 @@ function parse(){
   if (h && !h.startsWith('#/')) return {page:'home', params:new URLSearchParams(), anchor:h.slice(1)};
   const raw = h.replace(/^#\/?/, ''); const [path, q] = raw.split('?');
   let page = path || (store.get('mode', '')==='world' ? 'home' : 'start');
-  if (page === 'world') page = 'home'; if (page === 'quick') page = 'start'; if (page === 'sign-in') page = 'dashboard'; if (page.startsWith('insights/')) page = 'article'; if (!titles[page]) page = 'start';
+  if (page === 'world') page = 'home'; if (page === 'quick' || page === 'get-started') page = 'start'; if (page === 'sign-in') page = 'dashboard'; if (page.startsWith('insights/')) page = 'article'; if (!titles[page]) page = 'start';
   return {page, params:new URLSearchParams(q||'')};
 }
 let current = '';
@@ -2496,41 +2531,82 @@ starfield($('.pd-sky'),{pointerHost:hero,density:5600,max:140,palette:['#FFFFFF'
 
 
 
-/* ---------- People's dashboard (private manage links) ---------- */
-const KEYS_SLOT = 'kreuu:manage-keys';
+/* ---------- Verified accounts (6-digit email codes) ---------- */
+const SESSION_SLOT = 'kreuu:session', KEYS_SLOT = 'kreuu:manage-keys';
+const session = {
+  get(){ try { const s = JSON.parse(localStorage.getItem(SESSION_SLOT) || 'null'); return s && s.token ? s : null; } catch(e){ return null; } },
+  set(s){ try { localStorage.setItem(SESSION_SLOT, JSON.stringify({token:s.token, email:s.email})); } catch(e){} },
+  clear(){ try { localStorage.removeItem(SESSION_SLOT); } catch(e){} }
+};
+async function authApi(path, body){
+  if (!LIVE){ await new Promise(r=>setTimeout(r,500)); return {demo:true}; }
+  const s = session.get(), headers = {'Content-Type':'application/json'};
+  if (s) headers.Authorization = 'Bearer ' + s.token;
+  const res = await fetch(CFG.API_BASE.replace(/\/$/,'')+path, {method:'POST', headers, body:JSON.stringify(body||{})});
+  let data = {}; try { data = await res.json(); } catch(e){}
+  if (res.status === 401 && s && !data.needs_verification && path.startsWith('/api/v1/account/')) session.clear();
+  if (!res.ok){ const e = new Error(data.error || 'Something went wrong on our side. Please try again.'); e.status = res.status; e.data = data; throw e; }
+  return data;
+}
+const sendCode = email => authApi('/api/v1/account/code', {email});
+async function verifyCode(email, code){ const d = await authApi('/api/v1/account/verify', {email, code}); if (d.token) session.set(d); return d; }
 function getKeys(){ try { const v = JSON.parse(localStorage.getItem(KEYS_SLOT) || '[]'); return Array.isArray(v) ? v.filter(k => typeof k === 'string') : []; } catch(e){ return []; } }
 function setKeys(list){ try { localStorage.setItem(KEYS_SLOT, JSON.stringify([...new Set(list)].slice(0, 20))); } catch(e){} }
 function rememberKey(k){ if (k && k.length >= 20) setKeys([k, ...getKeys()]); }
+const appName = a => a === 'telegram' ? 'Telegram' : 'Discord';
+const fmtDay = t => t ? new Date(t*1000).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'}) : '';
+const cleanCode = v => String(v||'').replace(/\D/g,'');
+function wireCodeInput(input, submit){ input.addEventListener('input', () => { if (cleanCode(input.value).length === 6) submit(); }); input.addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); submit(); } }); }
+
+/* ---------- "My groups" ---------- */
 const DASH_PERSONAS = [['guide','🧭','Guide'],['challenger','⚔️','Challenger'],['hype','🌻','Hype'],['researcher','🔬','Researcher'],['scribe','📝','Scribe'],['coach','🎯','Coach'],['padi','🇳🇬','Naija Padi']];
 const DASH_ZONES = ['Africa/Lagos','Africa/Accra','Africa/Nairobi','Africa/Johannesburg','Africa/Cairo','Europe/London','Europe/Paris','America/New_York','America/Chicago','America/Los_Angeles','America/Toronto','Asia/Dubai','Asia/Kolkata','Asia/Singapore','Australia/Sydney','UTC'];
+let dashTimer = 0;
 async function openDashboard(params){
-  const k = params.get('k'); if (k){ rememberKey(k); history.replaceState(null, '', '#/dashboard'); }
-  const list = $('#dashList'), empty = $('#dashEmpty');
-  if (!LIVE){ list.innerHTML = '<p class="dash-note">Your dashboard works on the live KREUU site. This copy is a demo.</p>'; empty.hidden = true; return; }
-  const keys = getKeys();
-  if (!keys.length){ list.innerHTML = ''; empty.hidden = false; return; }
-  empty.hidden = true; list.innerHTML = '<p class="dash-note">Loading your groups…</p>';
+  const k = params && params.get('k'); if (k){ rememberKey(k); history.replaceState(null, '', '#/dashboard'); }
+  clearTimeout(dashTimer);
+  const list = $('#dashList'), empty = $('#dashEmpty'), acct = $('#dashAccount'), mail = $('#dashMail');
+  if (!LIVE){ list.innerHTML = '<p class="dash-note">Your dashboard works on the live KREUU site. This copy is a demo.</p>'; empty.hidden = true; acct.hidden = true; return; }
+  const s = session.get();
+  acct.hidden = !s; mail.hidden = !!s;
+  if (s){ acct.innerHTML = `<span>Signed in as <b>${esc(s.email)}</b></span><span class="dash-acct-acts"><a class="btn btn-primary btn-small" href="#/start">Add KREUU to another group</a><button type="button" class="btn btn-ghost btn-small" id="dashOut">Sign out</button></span>`;
+    $('#dashOut').onclick = async () => { try { await authApi('/api/v1/account/signout'); } catch(e){} session.clear(); toast('Signed out.'); openDashboard(new URLSearchParams()); }; }
+  let groups = [];
   try {
-    const d = await api('/api/v1/manage/view', {keys});
-    if (d.invalid && d.invalid.length) setKeys(keys.filter(x => !d.invalid.includes(x)));
-    list.innerHTML = ''; (d.groups || []).forEach(g => list.append(dashCard(g)));
-    empty.hidden = !!(d.groups || []).length;
-  } catch(ex){ list.innerHTML = '<p class="dash-note">'+esc(ex.message)+'</p>'; }
+    if (s){ const d = await authApi('/api/v1/account/me'); groups = (d.groups || []).map(g => ({...g, mode:'account'})); }
+  } catch(ex){ if (ex.status === 401){ acct.hidden = true; mail.hidden = false; $('#dashMailMsg').textContent = 'Please sign in again.'; } }
+  const keys = getKeys();
+  if (keys.length){ try { const d = await api('/api/v1/manage/view', {keys});
+      if (d.invalid && d.invalid.length) setKeys(keys.filter(x => !d.invalid.includes(x)));
+      const have = new Set(groups.map(g => g.setup_id));
+      (d.groups || []).forEach(g => { if (!have.has(g.setup_id)) groups.push({...g, mode:'key'}); }); } catch(e){} }
+  const prev = Object.fromEntries([...list.querySelectorAll('.dash-card')].map(c => [c.dataset.id, c.dataset.status]));
+  list.innerHTML = ''; groups.forEach(g => list.append(dashCard(g)));
+  groups.forEach(g => { if (prev[g.setup_id] && prev[g.setup_id] !== 'connected' && g.status === 'connected') toast(`🎉 KREUU joined ${esc(g.connected_to || g.group_name)}!`); });
+  empty.hidden = !!groups.length || !s;
+  if (groups.some(g => g.status === 'pending') && current === 'dashboard')   // keep checking until KREUU arrives
+    dashTimer = setTimeout(() => { if (!document.hidden && current === 'dashboard') openDashboard(); else dashTimer = setTimeout(() => openDashboard(), 8000); }, 6000);
 }
 function dashCard(g){
-  const s = g.settings, app = g.app === 'telegram' ? 'Telegram' : 'Discord';
-  const status = {connected:['live','In your group'], pending:['wait','Waiting to be added'], removed:['gone','Removed from the group'], deleted:['gone','Data deleted']}[g.status] || ['wait', g.status];
-  const el = document.createElement('article'); el.className = 'dash-card';
-  const id = 'g'+g.setup_id;
+  const s = g.settings, app = appName(g.app);
+  const status = {connected:['live','In your group ✓'], pending:['wait','Waiting for KREUU to join'], removed:['gone','Removed from the group'], deleted:['gone','Data deleted']}[g.status] || ['wait', g.status];
+  const el = document.createElement('article'); el.className = 'dash-card'; el.dataset.id = g.setup_id; el.dataset.status = g.status;
   const opt = (obj, cur) => Object.entries(obj).map(([v,l]) => `<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`).join('');
   const zones = DASH_ZONES.includes(s.timezone) ? DASH_ZONES : [s.timezone, ...DASH_ZONES];
-  const removedNote = g.status === 'removed' && g.delete_after ? `<p class="dash-warn">KREUU was removed from this group. Everything it kept will be deleted on <b>${new Date(g.delete_after*1000).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}</b> unless you add it back.</p>` : '';
+  const who = g.installer && g.installer.name ? `Added by <b>${esc(g.installer.name)}</b> on ${app}${g.connected_at ? ' · '+fmtDay(g.connected_at) : ''}` : (g.status === 'connected' ? `On ${app}${g.connected_at ? ' since '+fmtDay(g.connected_at) : ''}` : '');
+  const removedNote = g.status === 'removed' && g.delete_after ? `<p class="dash-warn">KREUU was removed from this group. Everything it kept will be deleted on <b>${fmtDay(g.delete_after)}</b> unless you add it back.</p>` : '';
   const stats = g.stats ? `<dl class="dash-stats"><div><dt>AI replies today</dt><dd>${g.stats.replies_today}${g.stats.daily_limit?' / '+g.stats.daily_limit:''}</dd></div><div><dt>Messages remembered</dt><dd>${g.stats.messages_remembered.toLocaleString()}</dd></div><div><dt>Decisions saved</dt><dd>${g.stats.decisions}</dd></div></dl>` : '';
+  const pending = g.status === 'pending' ? `<div class="dash-steps">
+      <p><b>1.</b> Add KREUU to your ${app} group with this button.</p>
+      <a class="btn s-btn-${g.app}" href="${esc(g.add_url)}" target="_blank" rel="noopener">Add KREUU to ${app}</a>
+      <p><b>2.</b> This page updates by itself when KREUU joins <span class="dash-live" aria-hidden="true"></span></p>
+      <p class="dash-fallback">Added it already and nothing changed? In the group, type <code>@KREUU connect ${esc(g.connect_code)}</code></p></div>` : '';
   el.innerHTML = `
-    <header><div><h2>${esc(g.connected_to || g.group_name)}</h2><p>${app}${g.connected_to && g.connected_to !== g.group_name ? ' · set up as '+esc(g.group_name) : ''}</p></div><span class="dash-badge ${status[0]}">${status[1]}</span></header>
-    ${removedNote}${stats}
-    ${g.status === 'pending' || g.status === 'removed' ? `<a class="btn s-btn-${g.app}" href="${esc(g.add_url)}" target="_blank" rel="noopener">Add KREUU to ${app}</a>` : ''}
+    <header><div><h2>${esc(g.connected_to || g.group_name)}</h2><p>${app}${g.connected_to && g.connected_to !== g.group_name ? ' · set up as '+esc(g.group_name) : ''}</p>${who ? `<p class="dash-who">${who}</p>` : ''}</div><span class="dash-badge ${status[0]}">${status[1]}</span></header>
+    ${removedNote}${stats}${pending}
+    ${g.status === 'removed' ? `<a class="btn s-btn-${g.app}" href="${esc(g.add_url)}" target="_blank" rel="noopener">Add KREUU back to ${app}</a>` : ''}
     ${g.status === 'deleted' ? '<p class="dash-note">This group’s data was deleted after KREUU was removed. <a href="#/start">Set KREUU up again</a> to start fresh.</p>' : `
+    <details class="dash-edit"${g.status === 'connected' ? ' open' : ''}><summary>Settings</summary>
     <form class="dash-form" novalidate>
       <fieldset><legend>Personality</legend><div class="dash-chips">${DASH_PERSONAS.map(([k,e,n]) => `<label><input type="radio" name="persona" value="${k}"${k===s.persona?' checked':''}><span>${e} ${n}</span></label>`).join('')}</div></fieldset>
       <div class="dash-grid">
@@ -2546,34 +2622,50 @@ function dashCard(g){
       </fieldset>
       <label class="field"><span>Notes for KREUU <i>(optional)</i></span><textarea class="input" name="notes" rows="3" maxlength="500" placeholder="e.g. We're a final-year project team. Keep answers short and remind us of deadlines.">${esc(s.notes)}</textarea></label>
       <div class="dash-actions"><button class="btn btn-primary" type="submit">Save changes</button><span class="dash-msg" role="status"></span></div>
-    </form>
+    </form></details>
     <details class="dash-more"><summary>More options</summary>
       ${g.stats ? '<button type="button" class="btn btn-ghost dash-forget">Clear KREUU’s memory of this group</button><p>Deletes the chat, files, decisions and tasks KREUU kept. Your settings stay.</p>' : ''}
-      <button type="button" class="btn btn-ghost dash-hide">Remove from this device</button><p>Hides this group here. Your email link still works.</p>
+      ${g.mode === 'key' ? '<button type="button" class="btn btn-ghost dash-hide">Remove from this device</button><p>Hides this group here.</p>' : '<p>To remove KREUU completely, remove it from the group in '+app+'. Everything it kept is deleted 30 days later.</p>'}
     </details>`}`;
+  const path = g.mode === 'account' ? `/api/v1/account/groups/${g.setup_id}` : '/api/v1/manage/update';
+  const call = (extra, body) => g.mode === 'account' ? authApi(path + extra, body) : api(extra ? '/api/v1/manage/forget' : path, {key: g.key, ...body});
   const form = $('.dash-form', el), msg = form && $('.dash-msg', form);
   if (form) form.addEventListener('submit', async e => {
     e.preventDefault(); const b = $('button[type=submit]', form); b.disabled = true; msg.textContent = 'Saving…';
     const f = form.elements, changes = {persona: f.persona.value, reply_mode: f.reply_mode.value, length: f.length.value, language: f.language.value.trim(),
       timezone: f.timezone.value, notes: f.notes.value.trim(), suggest_decisions: f.suggest_decisions.checked, challenge_ideas: f.challenge_ideas.checked, memory_enabled: f.memory_enabled.checked};
-    try { await api('/api/v1/manage/update', {key: g.key, changes}); msg.textContent = 'Saved. KREUU uses these settings from its next message.'; }
+    try { await call('', {changes}); msg.textContent = 'Saved. KREUU uses these settings from its next message.'; }
     catch(ex){ msg.textContent = ex.message; } finally { b.disabled = false; }
   });
   const fg = $('.dash-forget', el); if (fg) fg.onclick = async () => {
     if (!confirm('Clear everything KREUU remembers about this group? This can’t be undone.')) return;
-    try { await api('/api/v1/manage/forget', {key: g.key}); toast('KREUU’s memory of this group was cleared.'); openDashboard(new URLSearchParams()); } catch(ex){ toast(esc(ex.message)); } };
-  const hd = $('.dash-hide', el); if (hd) hd.onclick = () => { setKeys(getKeys().filter(x => x !== g.key)); el.remove(); if (!$('#dashList').children.length) $('#dashEmpty').hidden = false; };
+    try { await call('/forget', {}); toast('KREUU’s memory of this group was cleared.'); openDashboard(); } catch(ex){ toast(esc(ex.message)); } };
+  const hd = $('.dash-hide', el); if (hd) hd.onclick = () => { setKeys(getKeys().filter(x => x !== g.key)); el.remove(); };
   return el;
 }
 (() => { const f = $('#dashMail'); if (!f) return;
-  f.addEventListener('submit', async e => { e.preventDefault(); const m = $('#dashMailMsg'), email = $('#dashEmail').value.trim();
+  const m = $('#dashMailMsg'), er = $('#dashEmailRow'), cr = $('#dashCodeRow'), code = $('#dashCode');
+  let email = '';
+  const step = s => { er.hidden = s !== 'email'; cr.hidden = s !== 'code';
+    $('#dashMailLede').textContent = s === 'code' ? `We sent a 6-digit code to ${email}. Check your inbox (and spam). It works for 10 minutes.` : 'Enter the email you used when you set KREUU up. We’ll send you a 6-digit code.';
+    (s === 'code' ? code : $('#dashEmail')).focus(); };
+  $('#dashBack').onclick = () => { m.textContent = ''; code.value = ''; step('email'); };
+  const submit = () => f.requestSubmit();
+  wireCodeInput(code, submit);
+  f.addEventListener('submit', async e => { e.preventDefault();
+    if (!cr.hidden){
+      const c = cleanCode(code.value); if (c.length !== 6){ m.textContent = 'Enter the 6 digits from the email.'; return; }
+      const b = $('#dashCodeRow .btn-primary'); if (b.disabled) return; b.disabled = true; m.textContent = 'Checking…';
+      try { await verifyCode(email, c); code.value = ''; m.textContent = ''; step('email'); await openDashboard(); toast('Signed in.'); }
+      catch(ex){ m.textContent = ex.message; } finally { b.disabled = false; }
+      return; }
+    email = $('#dashEmail').value.trim();
     if (!EMAIL_RE.test(email)){ m.textContent = 'Enter a valid email address.'; return; }
-    const b = $('button', f); b.disabled = true; m.textContent = 'Sending…';
-    try { const d = await api('/api/v1/manage/email', {email});
-      m.textContent = d.demo ? 'This works on the live KREUU site.' : d.email_off ? 'Email links aren’t switched on yet. Write to '+CFG.CONTACT_EMAIL+' and the team will help.' : d.message; }
+    const b = $('#dashEmailRow button'); b.disabled = true; m.textContent = 'Sending…';
+    try { const d = await sendCode(email); if (d.demo){ m.textContent = 'This works on the live KREUU site.'; return; } m.textContent = ''; step('code'); }
     catch(ex){ m.textContent = ex.message; } finally { b.disabled = false; } }); })();
 
-/* ---------- Simple front door: get a KREUU link in one step ---------- */
+/* ---------- Simple front door: confirm email, get a KREUU link, watch it join ---------- */
 (() => {
   const form = $('#startForm'); if (!form) return;
   const PERSONAS = [['guide','🧭','Guide','Calm and clear, brings everyone along'],['challenger','⚔️','Challenger','Kindly finds the weak spots early'],
@@ -2583,39 +2675,71 @@ function dashCard(g){
   $('#sPersonas').innerHTML = PERSONAS.map(([k,e,n],i) => `<label><input type="radio" name="sPersona" value="${k}"${i?'':' checked'}><span>${e} ${n}</span></label>`).join('')
     + '<p class="s-persona-note" id="sPersonaNote">'+PERSONAS[0][3]+'</p>';
   form.addEventListener('change', e => { if (e.target.name==='sPersona'){ const p = PERSONAS.find(x=>x[0]===e.target.value); $('#sPersonaNote').textContent = p[3]; } });
-  const err = $('#sErr'), go = $('#sGo'), done = $('#startDone'), fields = $('#startFields');
+  const err = $('#sErr'), go = $('#sGo'), done = $('#startDone'), fields = $('#startFields'), ver = $('#startVerify'), codeIn = $('#sCode'), verr = $('#sVerifyErr'), vgo = $('#sVerifyGo');
+  let pending = null, watch = 0;
+  function showSigned(){ const s = session.get(), el = $('#sSigned');
+    if (s){ $('#sEmail').value = s.email; el.hidden = false; el.innerHTML = `Signed in as <b>${esc(s.email)}</b>. <button type="button" class="s-link" id="sNotMe">Not you?</button>`;
+      $('#sNotMe').onclick = async () => { try { await authApi('/api/v1/account/signout'); } catch(e){} session.clear(); $('#sEmail').value=''; showSigned(); $('#sEmail').focus(); }; }
+    else el.hidden = true; }
+  showSigned(); addEventListener('hashchange', showSigned);
+  const read = () => ({app: form.sApp.value, group: $('#sGroup').value.trim(), email: $('#sEmail').value.trim().toLowerCase(), persona: form.sPersona.value});
+  async function create(v){
+    const d = await authApi('/api/v1/setups', {email:v.email, app:v.app, group_name:v.group, persona:v.persona, speak:'smart', memory:true, source:'simple-home'});
+    if (d.manage_key) rememberKey(d.manage_key);
+    return d;
+  }
+  function showDone(d, v){
+    const name = esc(v.group), app = appName(v.app);
+    if (d.demo){ done.innerHTML = `<h2>Almost there</h2><p>This copy of the site is in demo mode, so no real link was made.</p><a class="btn btn-primary" href="#/demo">Watch the demo</a>`; }
+    else {
+      const url = v.app==='telegram' ? d.telegram_url : d.discord_url, ready = url && !/not-configured/.test(url);
+      done.innerHTML = `<h2>Your KREUU is ready 🎉</h2>
+        <p>${ready ? `Tap the button, choose <b>${name}</b>, and KREUU joins with your settings.` : `We couldn’t make your ${app} link just now. Try again in a minute, or email ${CFG.CONTACT_EMAIL}.`}</p>
+        ${ready ? `<a class="btn s-btn-${v.app}" href="${url}" target="_blank" rel="noopener">Add KREUU to ${app}</a>` : ''}
+        <div class="s-status" id="sStatus" role="status"><span class="dash-live" aria-hidden="true"></span><span>Waiting for KREUU to join your group…</span></div>
+        <a class="btn btn-ghost" href="#/dashboard">Open My groups</a>
+        <div class="s-code"><span>Added it and nothing changed? Type in your group:</span><code>@KREUU connect ${esc(d.code||d.setup_id)}</code><button type="button" id="sCopy">Copy</button></div>
+        <button type="button" class="s-again" id="sAgain">Set up another group</button>`;
+      $('#sCopy').onclick = async ev => { try { await navigator.clipboard.writeText('@KREUU connect '+(d.code||d.setup_id)); ev.target.textContent='Copied'; } catch(_){ ev.target.textContent='Select and copy'; } };
+      $('#sAgain').onclick = () => { clearTimeout(watch); done.hidden = true; fields.hidden = false; $('#sGroup').value=''; $('#sGroup').focus(); };
+      const sid = d.setup_id, started = Date.now();
+      const poll = async () => { if (!document.body.contains($('#sStatus'))) return;
+        try { const me = await authApi('/api/v1/account/me'); const g = (me.groups||[]).find(x => x.setup_id === sid);
+          if (g && g.status === 'connected'){ $('#sStatus').className = 's-status ok'; $('#sStatus').innerHTML = `<span>✅ KREUU joined <b>${esc(g.connected_to || g.group_name)}</b>${g.installer && g.installer.name ? ', added by '+esc(g.installer.name) : ''}. Say hi with @KREUU!</span>`; return; } } catch(e){}
+        if (Date.now() - started < 20*60*1000) watch = setTimeout(poll, document.hidden ? 10000 : 4000); };
+      watch = setTimeout(poll, 4000);
+    }
+    fields.hidden = true; ver.hidden = true; done.hidden = false; done.focus({preventScroll:true});
+    form.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'});
+  }
   form.addEventListener('submit', async e => {
     e.preventDefault(); err.textContent = '';
-    const app = form.sApp.value, group = $('#sGroup').value.trim(), email = $('#sEmail').value.trim(), persona = form.sPersona.value;
-    if (!group){ err.textContent = 'Give your group a name.'; $('#sGroup').focus(); return; }
-    if (!EMAIL_RE.test(email)){ err.textContent = 'Enter a valid email address.'; $('#sEmail').focus(); return; }
-    go.disabled = true; go.textContent = 'Creating your link…';
+    const v = read();
+    if (!v.group){ err.textContent = 'Give your group a name.'; $('#sGroup').focus(); return; }
+    if (!EMAIL_RE.test(v.email)){ err.textContent = 'Enter a valid email address.'; $('#sEmail').focus(); return; }
+    go.disabled = true; go.textContent = 'One moment…';
     try {
-      const d = await api('/api/v1/setups', {email, app, group_name:group, persona, speak:'smart', memory:true, source:'simple-home'});
-      if (d.manage_key) rememberKey(d.manage_key);
-      const name = group.replace(/[<>&"]/g,'');
-      if (d.demo){
-        done.innerHTML = `<h2>Almost there</h2><p>This copy of the site is in demo mode, so no real link was made. Try the full guided setup to see how it works.</p>
-          <a class="btn btn-primary" href="#/get-started">Try the guided setup</a>`;
-      } else {
-        const url = app==='telegram' ? d.telegram_url : d.discord_url, ready = url && !/not-configured/.test(url);
-        const appName = app==='telegram' ? 'Telegram' : 'Discord';
-        done.innerHTML = `<h2>Your KREUU is ready 🎉</h2>
-          <p>${ready ? `Tap the button, choose <b>${name}</b>, and KREUU joins with your settings.` : `We couldn’t make your ${appName} link just now. Try again in a minute, or email ${CFG.CONTACT_EMAIL} and we’ll add KREUU for you.`}</p>
-          ${ready ? `<a class="btn s-btn-${app}" href="${url}" target="_blank" rel="noopener">Add KREUU to ${appName}</a>` : ''}
-          <a class="btn btn-ghost" href="#/dashboard">Change settings later</a>
-          <div class="s-code"><span>Already added it? Type in your group:</span><code>@KREUU connect ${d.code||d.setup_id}</code><button type="button" id="sCopy">Copy</button></div>
-          <button type="button" class="s-again" id="sAgain">Set up another group</button>`;
-        $('#sCopy').onclick = async ev => { try { await navigator.clipboard.writeText('@KREUU connect '+(d.code||d.setup_id)); ev.target.textContent='Copied'; } catch(_){ ev.target.textContent='Select and copy'; } };
-        $('#sAgain').onclick = () => { done.hidden = true; fields.hidden = false; $('#sGroup').value=''; $('#sGroup').focus(); };
-      }
-      fields.hidden = true; done.hidden = false; done.focus({preventScroll:true});
-      form.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'});
+      const s = session.get();
+      if (!LIVE || (s && s.email === v.email)){ showDone(await create(v), v); return; }
+      await sendCode(v.email); pending = v;
+      $('#sVerifyLede').innerHTML = `We sent a 6-digit code to <b>${esc(v.email)}</b>. Enter it to confirm it’s you. It works for 10 minutes (check spam too).`;
+      verr.textContent = ''; codeIn.value = ''; fields.hidden = true; ver.hidden = false;
+      form.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'}); codeIn.focus({preventScroll:true});
     } catch(ex){ err.textContent = ex.message || 'Something went wrong. Please try again.'; }
     finally { go.disabled = false; go.textContent = 'Get my KREUU link'; }
   });
+  async function confirm(){ if (!pending || vgo.disabled) return;
+    const c = cleanCode(codeIn.value); if (c.length !== 6){ verr.textContent = 'Enter the 6 digits from the email.'; return; }
+    vgo.disabled = true; vgo.textContent = 'Checking…'; verr.textContent = '';
+    try { await verifyCode(pending.email, c); showSigned(); showDone(await create(pending), pending); pending = null; }
+    catch(ex){ verr.textContent = ex.message; }
+    finally { vgo.disabled = false; vgo.textContent = 'Confirm and get my link'; } }
+  vgo.onclick = confirm; wireCodeInput(codeIn, confirm);
+  $('#sResend').onclick = async () => { if (!pending) return; try { await sendCode(pending.email); verr.textContent = 'New code sent.'; } catch(ex){ verr.textContent = ex.message; } };
+  $('#sChange').onclick = () => { pending = null; ver.hidden = true; fields.hidden = false; $('#sEmail').focus(); };
   const sky = $('.s-portal-sky'); if (sky && typeof starfield === 'function') starfield(sky, {density:2600, max:60, shooting:true});
 })();
+
 
 
 /* ---------- In-development note ---------- */

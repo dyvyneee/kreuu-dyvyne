@@ -120,6 +120,11 @@ class KreuuBot(discord.Client):
             colour=discord.Colour.from_str(p.colour[1]))
         embed.set_thumbnail(url=self.avatar_url(p.key))
         embed.set_footer(text="KREUU is free while in development · kreuu.org")
+        await asyncio.sleep(4)   # give the website's "Authorise" redirect a moment to link this server first
+        if not self.c.store.connected_setups_for_group(f"discord:{guild.id}"):
+            embed.add_field(name="Set KREUU up on the website?",
+                            value="Link this server to your dashboard: type **@KREUU connect** and your setup code "
+                                  "(it's in your KREUU dashboard under *My groups*).", inline=False)
         await channel.send(content="🤖 **A bot has joined this server.**", embed=embed)
 
     async def on_message(self, message: discord.Message):

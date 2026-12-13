@@ -15,6 +15,7 @@ from app.core.store.sql import SQLStore
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
     monkeypatch.setenv("KREUU_AI_PROVIDER", "mock")
+    monkeypatch.setenv("KREUU_REQUIRE_VERIFIED_EMAIL", "0")  # this file tests other things
     monkeypatch.setenv("KREUU_JWT_SECRET", "x" * 40)
     monkeypatch.setenv("KREUU_ADMIN_KEY", "s3cret-admin")
     from app.core import container
@@ -32,10 +33,10 @@ def test_admin_needs_password_and_lists_signups(client):
     assert client.get("/api/v1/admin/summary", headers={"x-admin-key": "wrong"}).status_code == 401
     d = client.get("/api/v1/admin/summary", headers={"x-admin-key": "s3cret-admin"}).json()
     assert d["counts"]["waitlist"] == 1 and d["counts"]["setups"] == 1 and d["counts"]["feedback"] == 1
-    assert d["waitlist"][0]["email"] == "ada@x.co" and d["setups"][0]["group_name"] == "Crew"
+    assert d["waitlist"][0]["email"] == "ada@x.co" and d["groups"][0]["group_name"] == "Crew"
     csv = client.get("/api/v1/admin/export/waitlist.csv?key=s3cret-admin")
     assert csv.status_code == 200 and "ada@x.co" in csv.text and csv.headers["content-type"].startswith("text/csv")
-    assert "KREUU admin" in client.get("/admin").text
+    assert "Team sign-in" in client.get("/admin").text
 
 
 def test_health_reports_storage_and_alerts(client):

@@ -78,6 +78,16 @@ SCHEMA = [
     """CREATE TABLE IF NOT EXISTS manage_keys (
         key_hash TEXT PRIMARY KEY, setup_id TEXT NOT NULL, created_at BIGINT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS ix_manage_setup ON manage_keys (setup_id)",
+    """CREATE TABLE IF NOT EXISTS accounts (
+        email TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL,
+        last_login_at BIGINT NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS sessions (
+        token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, role TEXT NOT NULL,
+        created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS ix_sessions_email ON sessions (email)",
+    """CREATE TABLE IF NOT EXISTS email_codes (
+        email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at BIGINT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0)""",
 ]
 
 
@@ -417,6 +427,61 @@ class SQLStore:
             if len(out) >= limit:
                 break
         return out
+
+    def save_email_code(self, email: str, code_hash: str, expires_at: int) -> None:
+        self._exec("INSERT INTO email_codes (email, code_hash, expires_at, attempts) VALUES (?,?,?,0) "
+                   "ON CONFLICT (email) DO UPDATE SET code_hash=excluded.code_hash, "
+                   "expires_at=excluded.expires_at, attempts=0", (email, code_hash, expires_at))
+
+    def email_code(self, email: str) -> dict | None:
+        rows = self._rows("SELECT code_hash, expires_at, attempts FROM email_codes WHERE email=?", (email,))
+        return {"code_hash": rows[0][0], "expires_at": rows[0][1], "attempts": rows[0][2]} if rows else None
+
+    def bump_code_attempts(self, email: str) -> None:
+        self._exec("UPDATE email_codes SET attempts=attempts+1 WHERE email=?", (email,))
+
+    def delete_email_code(self, email: str) -> None:
+        self._exec("DELETE FROM email_codes WHERE email=?", (email,))
+
+    # -- verified accounts and sessions ---------------------------------------
+    def touch_account(self, email: str) -> bool:
+        """Create the account on first sign-in; record the sign-in. True if it's new."""
+        new = not self._rows("SELECT 1 FROM accounts WHERE email=?", (email,))
+        if new:
+            self._exec("INSERT INTO accounts (email, created_at, last_login_at) VALUES (?,?,?)", (email, now(), now()))
+        else:
+            self._exec("UPDATE accounts SET last_login_at=? WHERE email=?", (now(), email))
+        return new
+
+    def accounts(self, limit: int = 1000) -> list[dict]:
+        return [{"email": e, "name": n, "created_at": c, "last_login_at": l} for e, n, c, l in self._rows(
+            "SELECT email, name, created_at, last_login_at FROM accounts ORDER BY created_at DESC LIMIT ?", (limit,))]
+
+    def add_session(self, token_hash: str, email: str, role: str, expires_at: int) -> None:
+        self._exec("INSERT INTO sessions (token_hash, email, role, created_at, expires_at) VALUES (?,?,?,?,?)",
+                   (token_hash, email, role, now(), expires_at))
+
+    def session(self, token_hash: str) -> dict | None:
+        rows = self._rows("SELECT email, role, expires_at FROM sessions WHERE token_hash=?", (token_hash,))
+        if not rows or rows[0][2] < now():
+            return None
+        return {"email": rows[0][0], "role": rows[0][1]}
+
+    def end_session(self, token_hash: str) -> None:
+        self._exec("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
+
+    def end_sessions_for(self, email: str) -> int:
+        return self._exec("DELETE FROM sessions WHERE email=?", (email,))
+
+    def connected_setups_for_group(self, group_key: str) -> list[dict]:
+        return [s for s in (self.get_setup(r[0]) for r in self._rows(
+            "SELECT id FROM setups WHERE group_key=? AND status='connected'", (group_key,))) if s]
+
+    def set_setup_status(self, setup_id: str, status: str) -> None:
+        self._exec("UPDATE setups SET status=? WHERE id=?", (status, setup_id))
+
+    def update_signup_data(self, signup_id: str, data: dict) -> None:
+        self._exec("UPDATE signups SET data=? WHERE id=?", (json.dumps(data), signup_id))
 
     def update_setup_data(self, setup_id: str, data: dict) -> None:
         self._exec("UPDATE setups SET data=? WHERE id=?", (json.dumps(data), setup_id))

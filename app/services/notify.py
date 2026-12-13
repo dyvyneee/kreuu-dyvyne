@@ -31,6 +31,7 @@ TITLES = {
     "user": "New account registered",
     "support": "Support request needs a human",
     "settings": "A group changed KREUU's settings",
+    "connected": "KREUU joined a group",
 }
 SKIP_FIELDS = {"password", "password_hash"}
 

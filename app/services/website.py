@@ -141,7 +141,11 @@ class WebsiteService:
         params = {"client_id": client_id, "scope": "bot applications.commands",
                   "permissions": self.settings.discord_permissions, "state": setup_id}
         if self.settings.discord_redirect_uri:
-            params.update(redirect_uri=self.settings.discord_redirect_uri, response_type="code")
+            # Send people back to KREUU after "Authorise", so the website knows which server it joined.
+            # "identify" lets Discord tell us who added it (their Discord name, never their password or email).
+            params.update(redirect_uri=self.settings.discord_redirect_uri, response_type="code",
+                          scope="bot applications.commands identify" if self.settings.discord_client_secret
+                          else "bot applications.commands")
         return "https://discord.com/oauth2/authorize?" + urllib.parse.urlencode(params)
 
     def telegram_link(self, setup_id: str) -> str:
@@ -174,26 +178,82 @@ class WebsiteService:
             raise FormError("That setup link has expired. Get a fresh one at kreuu.org.")
         return s
 
-    def connect_group(self, setup_id: str, group_key: str, group_name: str = "") -> GroupSettings:
-        """Apply a website setup to a real group (Discord server or Telegram chat)."""
+    def connect_group(self, setup_id: str, group_key: str, group_name: str = "",
+                      installer: dict | None = None) -> GroupSettings:
+        """Apply a website setup to a real group (Discord server or Telegram chat).
+
+        Security: a setup link works for one group only, and a group belongs to one KREUU
+        account. If another account already manages this group, the link is refused, so
+        nobody can take over someone else's group by adding KREUU again with their own link."""
+        setup_id = (setup_id or "").lower()
         s = self._live_setup(setup_id)
         if s["status"] == "connected" and s["group_key"] and s["group_key"] != group_key:
             raise FormError("That code is already connected to another group. Get a new one at kreuu.org.")
+        owner = s["data"].get("email", "").lower()
+        for other in self.store.connected_setups_for_group(group_key):
+            if other["id"] == setup_id:
+                continue
+            if other["data"].get("email", "").lower() != owner:
+                raise FormError("This group is already managed by another KREUU account. Ask them to make "
+                                "changes from their dashboard, or email hello@kreuu.org if that's a mistake.")
+            self.store.set_setup_status(other["id"], "replaced")   # same person set it up again: newest wins
+        first_time = s["status"] != "connected"
         settings = settings_from_setup(group_key, s["data"], setup_id)
         self.store.save_settings(settings)
         self.store.complete_setup(setup_id, group_key, connected_name=group_name)
+        data = (self.store.get_setup(setup_id) or s)["data"]
+        if installer:
+            data["installer"] = {k: str(v)[:80] for k, v in installer.items() if v}
+        data.setdefault("connected_at", int(time.time()))
+        self.store.update_setup_data(setup_id, data)
+        from app.core.container import STATUS
+        STATUS.pop("discord_pending_hint", None)
+        if first_time:
+            self._tell_connected(data, s["platform"], group_name or data.get("group_name", ""))
         return settings
+
+    def _tell_connected(self, data: dict, platform: str, name: str) -> None:
+        """Email the owner that KREUU really joined, and who added it."""
+        app = "Telegram" if platform == "telegram" else "Discord"
+        who = (data.get("installer") or {}).get("name", "")
+        self._tell("connected", {"email": data.get("email", ""), "group": name, "app": app, "added_by": who or "unknown"})
+        if self.notifier and data.get("email"):
+            self.notifier.mail_person(
+                data["email"], f"KREUU joined {name} on {app} ✅",
+                f"Good news: KREUU is now in {name} on {app}"
+                + (f", added by {who}" if who else "") + ".\n\n"
+                "Mention @KREUU in the group to try it. You can change its personality and settings any time at "
+                f"{self.base}/#/dashboard\n\n"
+                "Didn't add KREUU to this group? Remove it from the group and email hello@kreuu.org.\n\nKREUU")
 
     def complete_discord_setup(self, setup_id: str, guild_id: str = "", code: str = "") -> GroupSettings:
         """Discord redirect after 'Add to server'. With a client secret we ask Discord which
-        server it really was, instead of trusting the URL."""
-        guild_name = ""
+        server it really was and who added it, instead of trusting the URL."""
+        guild_name, installer = "", None
         if code and self.settings.discord_client_secret:
-            guild = self._exchange_discord_code(code)
+            token = self._exchange_discord_code(code)
+            guild = token.get("guild") or {}
             guild_id, guild_name = str(guild.get("id", "")), guild.get("name", "")
+            user = self._discord_me(token.get("access_token", ""))
+            if user.get("id"):
+                installer = {"platform": "discord", "id": user["id"],
+                             "name": user.get("global_name") or user.get("username", "")}
         if not re.fullmatch(r"\d{5,25}", guild_id or ""):
             raise FormError("Discord didn't say which server KREUU joined. Try the link again.")
-        return self.connect_group(setup_id, f"discord:{guild_id}", guild_name)
+        return self.connect_group(setup_id, f"discord:{guild_id}", guild_name, installer)
+
+    def _discord_me(self, access_token: str) -> dict:
+        """The Discord account that clicked 'Authorise' (Discord has already checked they can add bots)."""
+        if not access_token:
+            return {}
+        req = urllib.request.Request("https://discord.com/api/v10/users/@me",
+                                     headers={"authorization": f"Bearer {access_token}",
+                                              "user-agent": "KREUU (https://kreuu.org, 0.2)"})
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                return json.loads(resp.read().decode())
+        except (urllib.error.URLError, json.JSONDecodeError):
+            return {}
 
     def _exchange_discord_code(self, code: str) -> dict:
         body = urllib.parse.urlencode({
@@ -208,7 +268,7 @@ class WebsiteService:
                 data = json.loads(resp.read().decode())
         except (urllib.error.URLError, json.JSONDecodeError) as exc:
             raise FormError("We couldn't confirm the server with Discord. Try the link again.") from exc
-        return data.get("guild") or {}
+        return data
 
 
 def settings_from_setup(group_key: str, data: dict, setup_id: str = "") -> GroupSettings:

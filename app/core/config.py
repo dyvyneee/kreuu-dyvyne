@@ -63,7 +63,10 @@ class Settings:
     public_base_url: str = "http://localhost:8000"
 
     # Admin + notifications (sign-ups, waitlist, support escalations)
-    admin_key: str = ""                 # password for /admin
+    admin_key: str = ""                 # emergency password for the team site (code sign-in is preferred)
+    admin_emails: tuple = ("hello@kreuu.org",)  # who can sign in to the team site with an email code
+    admin_host: str = ""                # e.g. admin.kreuu.org: the team site lives only on this address
+    require_verified_email: bool = True # setting KREUU up needs a verified email (6-digit code)
     smtp_host: str = "mail.spacemail.com"
     smtp_port: int = 465
     smtp_user: str = "hello@kreuu.org"
@@ -123,6 +126,10 @@ def load_settings() -> Settings:
         cors_origins=origins or ("*",),
         contact_email=_env("KREUU_CONTACT_EMAIL", "hello@kreuu.org"),
         admin_key=_env("KREUU_ADMIN_KEY"),
+        admin_emails=tuple(e.strip().lower() for e in _env("KREUU_ADMIN_EMAILS", "hello@kreuu.org").split(",")
+                           if e.strip()),
+        admin_host=_env("KREUU_ADMIN_HOST").lower().removeprefix("https://").removeprefix("http://").strip("/"),
+        require_verified_email=_env("KREUU_REQUIRE_VERIFIED_EMAIL", "1") not in ("0", "false", "no", "off"),
         smtp_host=_env("SMTP_HOST", "mail.spacemail.com"),
         smtp_port=int(_env("SMTP_PORT", "465")),
         smtp_user=_env("SMTP_USER", "hello@kreuu.org"),

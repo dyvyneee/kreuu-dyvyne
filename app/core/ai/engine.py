@@ -65,7 +65,7 @@ TALK = {"low": (600, 6, 3), "medium": (240, 4, 2), "high": (90, 3, 2)}
 class KreuuEngine:
     def __init__(self, store: SQLStore, provider: LLMProvider, bot_name: str = "KREUU",
                  context_messages: int = 40, context_char_budget: int = 12000, max_tokens: int = 700,
-                 on_connect: Callable[[str, str, str], GroupSettings] | None = None,
+                 on_connect: Callable[..., GroupSettings] | None = None,
                  retention_days: int = 90, web_search: str = "", gemini_key: str = "", gemini_model: str = "",
                  doc_chars: int = 60000, live_web: bool = True, daily_group_limit: int = 0,
                  reader_url: str = "", spam_user_per_min: int = 6, spam_group_per_min: int = 20):
@@ -559,7 +559,8 @@ class KreuuEngine:
             return Reply("I couldn't find a setup code. Get one at kreuu.org → Get started.", action,
                          persona=persona.key)
         try:
-            s = self.on_connect(code.group(0), msg.group_key, "")
+            s = self.on_connect(code.group(0), msg.group_key, "",
+                                {"platform": msg.platform, "id": msg.author_id, "name": msg.author_name})
         except ValueError as exc:
             return Reply(str(exc), action, persona=persona.key)
         p = personas.get(s.persona)

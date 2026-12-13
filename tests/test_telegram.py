@@ -61,6 +61,7 @@ def test_bootstrap_registers_webhook_and_commands(monkeypatch):
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
     monkeypatch.setenv("KREUU_AI_PROVIDER", "mock")
+    monkeypatch.setenv("KREUU_REQUIRE_VERIFIED_EMAIL", "0")  # this file tests other things
     monkeypatch.setenv("KREUU_JWT_SECRET", "x" * 40)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:ABC")
     from app.core import container

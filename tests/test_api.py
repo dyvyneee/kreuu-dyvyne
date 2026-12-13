@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/t.db")
     monkeypatch.setenv("KREUU_AI_PROVIDER", "mock")
+    monkeypatch.setenv("KREUU_REQUIRE_VERIFIED_EMAIL", "0")  # this file tests other things
     monkeypatch.setenv("DISCORD_CLIENT_ID", "4242")
     monkeypatch.setenv("TELEGRAM_BOT_USERNAME", "KreuuBot")
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")
