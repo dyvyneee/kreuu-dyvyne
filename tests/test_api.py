@@ -1,4 +1,5 @@
 import importlib
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,6 +27,26 @@ SETUP = {"name": "D", "email": "d@x.co", "app": "discord", "group_name": "Crew",
 
 def test_health(client):
     assert client.get("/health").json()["status"] == "ok"
+
+
+def test_telegram_webhook_is_registered_on_startup(client, monkeypatch):
+    from app.integrations.telegram import adapter
+    import app.main
+
+    settings = app.main.container.settings
+    app.main.container.settings = replace(
+        settings,
+        telegram_bot_token="bot-token",
+        telegram_webhook_secret="webhook-secret",
+        public_base_url="https://api.kreuu.org",
+    )
+    calls = []
+    monkeypatch.setattr(adapter, "register_webhook", lambda *args: calls.append(args) or {"ok": True})
+
+    with client:
+        pass
+
+    assert calls == [("bot-token", "https://api.kreuu.org", "webhook-secret")]
 
 
 def test_website_forms(client):
