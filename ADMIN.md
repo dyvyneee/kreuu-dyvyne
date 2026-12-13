@@ -21,15 +21,27 @@ After Railway redeploys, open **/admin** on your site (for example `https://kreu
 
 Each tab has a **Download CSV** button that opens in Excel or Google Sheets.
 
-## 2. Get an email at hello@kreuu.org for every sign-up
+## 2. Email (sign-in codes, "KREUU joined" emails, team alerts)
 
-| Name | Value |
-|---|---|
-| `SMTP_PASSWORD` | The password of the hello@kreuu.org mailbox in Spacemail. |
+**Railway blocks normal mail-server (SMTP) sending on Free, Trial and Hobby plans.** `SMTP_PASSWORD` alone looks "on" but nothing arrives. KREUU sends through an email service's web API instead, still from hello@kreuu.org. Pick one.
 
-That's all that's needed. The server already uses `mail.spacemail.com`, port 465, user `hello@kreuu.org`. Each email has the person's details, and pressing Reply writes straight back to them.
+**Option A: Brevo (quickest, 300 emails a day free)**
+1. Sign up free at brevo.com.
+2. Go to **Senders, Domains & Dedicated IPs**, then **Senders**, and add `hello@kreuu.org`. Click the link Brevo emails to that inbox.
+3. For better delivery (fewer emails in spam), also go to **Domains** and add `kreuu.org`. Send the DNS records Brevo shows to whoever manages kreuu.org's Cloudflare.
+4. Go to **SMTP & API**, then **API Keys**, and create a key.
+5. In Railway Variables, set `BREVO_API_KEY` to that key.
 
-Optional: `KREUU_NOTIFY_EMAIL` sends the alerts to a different inbox.
+**Option B: Resend (100 a day free, cleanest emails, needs DNS first)**
+1. Sign up at resend.com, then go to **Domains** and add `kreuu.org`.
+2. Send the 3–4 DNS records it shows to whoever manages kreuu.org's Cloudflare (DNS only, grey cloud). Wait until Resend says **Verified**.
+3. Go to **API Keys**, create one, and set `RESEND_API_KEY` in Railway.
+
+Then open `/health`. `"email"` should say `on (Brevo API)` or `on (Resend API)`. After the first email goes out it adds "last email sent OK". If something's wrong it says why (for example "the sending address isn't verified yet"). The team site shows the same.
+
+If a code can't be sent, the website now says so and asks the person to try again, instead of pretending it worked.
+
+Optional: `KREUU_NOTIFY_EMAIL` sends team alerts to a different inbox, and `KREUU_EMAIL_FROM` changes the "from" address (it must be verified with the email service).
 
 ## 3. Add each sign-up to a Google Sheet (optional)
 

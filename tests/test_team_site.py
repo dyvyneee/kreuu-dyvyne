@@ -19,7 +19,7 @@ def make_client(monkeypatch, tmp_path, **env):
     c = container.get_container()
     box = []
     monkeypatch.setattr(type(c.notifier), "email_on", property(lambda self: True))
-    monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: box.append((to, subj, body)))
+    monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: box.append((to, subj, body)) or True)
     monkeypatch.setattr(c.notifier, "_deliver", lambda *a, **k: None)
     return TestClient(app.main.app), c, box
 

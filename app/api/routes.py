@@ -111,6 +111,7 @@ def health(c: Container = Depends(get_container)):
             "discord_bot": STATUS.get("discord", "off"),
             "telegram": STATUS.get("telegram", "on" if c.settings.telegram_bot_token else "off"),
             "email_alerts": "on" if c.notifier.email_on else "off",
+            "email": c.notifier.email_state(),
             "sheet_alerts": "on" if c.notifier.sheet_on else "off",
             "discord_connect": discord_connect_mode(c),
             "email_verification": "on" if c.settings.require_verified_email else "off"}
@@ -396,7 +397,8 @@ def admin_summary(request: Request, c: Container = Depends(get_container)):
             **lists, "accounts": accounts, "groups": groups, "removed": list(removed.values()),
             "audit": c.store.signups("audit")[::-1][:300], "daily_limit": c.settings.daily_group_limit,
             "removed_days": c.settings.removed_group_days,
-            "status": {"storage": storage_state(c), "email": c.notifier.email_on, "sheet": c.notifier.sheet_on,
+            "status": {"storage": storage_state(c), "email": c.notifier.email_on, "email_state": c.notifier.email_state(),
+                       "sheet": c.notifier.sheet_on,
                        "discord": STATUS.get("discord", "offline"), "telegram": STATUS.get("telegram", "off"),
                        "discord_connect": discord_connect_mode(c)}}
 

@@ -72,6 +72,9 @@ class Settings:
     smtp_user: str = "hello@kreuu.org"
     smtp_password: str = ""             # set in Railway; email alerts are off without it
     notify_email: str = "hello@kreuu.org"
+    email_from: str = "hello@kreuu.org" # the address emails come from (must be verified with the email service)
+    resend_api_key: str = ""            # Resend email API (works on Railway, which blocks SMTP)
+    brevo_api_key: str = ""             # or Brevo email API
     sheets_webhook_url: str = ""        # Google Apps Script web-app URL (see ADMIN.md)
 
     # Limits
@@ -135,6 +138,9 @@ def load_settings() -> Settings:
         smtp_user=_env("SMTP_USER", "hello@kreuu.org"),
         smtp_password=_env("SMTP_PASSWORD"),
         notify_email=_env("KREUU_NOTIFY_EMAIL", "hello@kreuu.org"),
+        email_from=_env("KREUU_EMAIL_FROM", _env("SMTP_USER", "hello@kreuu.org")),
+        resend_api_key=_env("RESEND_API_KEY"),
+        brevo_api_key=_env("BREVO_API_KEY"),
         sheets_webhook_url=_env("SHEETS_WEBHOOK_URL"),
         daily_group_limit=int(_env("KREUU_DAILY_GROUP_LIMIT", "80")),
         support_daily_limit=int(_env("KREUU_SUPPORT_DAILY_LIMIT", "30")),
