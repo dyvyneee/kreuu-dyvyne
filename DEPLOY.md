@@ -56,7 +56,13 @@ DISCORD_CLIENT_SECRET=PASTE_CLIENT_SECRET
 DISCORD_REDIRECT_URI=https://PASTE_YOUR_RAILWAY_ADDRESS/api/v1/discord/callback
 ```
 5. Save. Railway restarts KREUU by itself.
-6. Back in Discord's portal → **OAuth2 → Redirects → Add Redirect** → paste
+6. Optional: to use Telegram, add `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (without `@`),
+   and `TELEGRAM_WEBHOOK_SECRET`. The API registers its webhook automatically on startup.
+   To receive account, waitlist, partnership, suggestion and group-setup notifications, also add
+   `EMAIL_SMTP_HOST=smtp.resend.com`, `EMAIL_SMTP_PORT=465`, `EMAIL_SMTP_USERNAME=resend`,
+   `EMAIL_SMTP_PASSWORD=<your Resend API key>`, `EMAIL_FROM=<verified sender address>`, and
+   `KREUU_CONTACT_EMAIL=<your inbox>`. Verify the sender domain in Resend first.
+7. Back in Discord's portal → **OAuth2 → Redirects → Add Redirect** → paste
    `https://YOUR_RAILWAY_ADDRESS/api/v1/discord/callback` → Save.
 
 **Check it works:** open `https://YOUR_RAILWAY_ADDRESS/health` in your browser. It should say

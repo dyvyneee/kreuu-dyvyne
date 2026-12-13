@@ -7,7 +7,8 @@
 The first working version of **KREUU Core**: the AI teammate that lives in a group chat.
 Mention `@KREUU` in Discord and it answers using what the group has said. It also
 summarises, challenges ideas, saves decisions and tracks who is doing what.
-Each group's memory stays inside that group.
+Each group's memory stays inside that group. Creating a live setup link requires a KREUU account;
+connected groups are saved to that account, and a platform group can only be claimed once.
 
 One engine powers every surface: the Discord bot, the Telegram adapter, the
 website's setup flow and the dashboard's *Ask KREUU* form. That is the KREUU
@@ -168,9 +169,31 @@ per model, so `KREUU_AI_FALLBACK_MODELS` switches to the next free model when on
 uvicorn app.main:app --reload     # http://localhost:8000/docs for interactive docs
 ```
 
+### Accounts, group history and email alerts
+
+Visitors create an account or sign in before generating a live setup link. The account dashboard
+shows its connected Discord servers and Telegram groups. A connected platform group can only be
+claimed by one account, and group memory endpoints are restricted to that account.
+
+To receive alerts for new accounts, waitlist entries, partnership requests, suggestions and group
+setups, configure Resend SMTP in Railway (or your hosting provider):
+
+| Variable | Value |
+|---|---|
+| `EMAIL_SMTP_HOST` | `smtp.resend.com` |
+| `EMAIL_SMTP_PORT` | `465` |
+| `EMAIL_SMTP_USERNAME` | `resend` |
+| `EMAIL_SMTP_PASSWORD` | Your Resend API key |
+| `EMAIL_FROM` | A sender address verified in Resend, e.g. `KREUU <hello@your-domain.com>` |
+| `KREUU_CONTACT_EMAIL` | The inbox that should receive alerts |
+
+Verify the sender domain in Resend before expecting delivery. Missing or rejected SMTP settings are
+reported in the Railway service logs; submissions remain saved in the database. Email verification
+and password-reset emails are not implemented yet, so users should keep their password safe.
+
 Connect the website: in `frontend/index.html`, set `KREUU_CONFIG.API_BASE` to the API URL
 (e.g. `https://api.kreuu.org`). The waitlist, partner and suggestion forms then save to the
-database, and "Get your link" returns a real Discord install link. Discord redirects back to
+database, and signed-in users can create real Discord/Telegram setup links. Discord redirects back to
 `/api/v1/discord/callback` and KREUU applies that group's settings. For this step,
 add the callback URL under OAuth2 → Redirects and set `DISCORD_REDIRECT_URI`.
 

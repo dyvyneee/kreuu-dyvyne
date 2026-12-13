@@ -60,6 +60,11 @@ class Settings:
     cors_origins: tuple[str, ...] = ("*",)
     contact_email: str = "dyvyddiva@gmail.com"
     public_base_url: str = "http://localhost:8000"
+    email_smtp_host: str = ""
+    email_smtp_port: int = 465
+    email_smtp_username: str = ""
+    email_smtp_password: str = ""
+    email_from: str = ""
 
     # Discord
     discord_bot_token: str = ""
@@ -105,6 +110,11 @@ def load_settings() -> Settings:
         cors_origins=origins or ("*",),
         contact_email=_env("KREUU_CONTACT_EMAIL", "dyvyddiva@gmail.com"),
         public_base_url=_public_url(),
+        email_smtp_host=_env("EMAIL_SMTP_HOST"),
+        email_smtp_port=int(_env("EMAIL_SMTP_PORT", "465")),
+        email_smtp_username=_env("EMAIL_SMTP_USERNAME"),
+        email_smtp_password=_env("EMAIL_SMTP_PASSWORD"),
+        email_from=_env("EMAIL_FROM"),
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
         discord_client_id=_env("DISCORD_CLIENT_ID"),
         discord_client_secret=_env("DISCORD_CLIENT_SECRET"),

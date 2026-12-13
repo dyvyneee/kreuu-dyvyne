@@ -809,13 +809,14 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
     </nav>
     <div class="head-actions">
       <a class="mode-pill" id="modePill" href="#/world" data-mode="world">✦ Full experience</a>
+      <a class="signin" id="accountNav" href="#/sign-in" data-nav="sign-in">Sign in</a>
       <a class="signin" href="#/join" data-nav="join">Join the waitlist</a>
       <a class="btn btn-primary btn-small" href="#/get-started">Get started</a>
     </div>
     <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="mobilePanel"><span></span><span></span><span></span></button>
   </div>
   <div class="mobile-panel" id="mobilePanel">
-    <a href="#/">Home</a><a href="#/world" data-mode="world">✦ Full experience</a><a href="#/quick">Just the point</a><a href="#/why">Why KREUU</a><a href="#/platform">Platform</a><a href="#/demo">Demo</a><a href="#/faq">FAQ</a><a href="#/about">About</a><a href="#/join">Join the waitlist</a><a href="#/sign-in">Sign in</a>
+    <a href="#/">Home</a><a href="#/world" data-mode="world">✦ Full experience</a><a href="#/quick">Just the point</a><a href="#/why">Why KREUU</a><a href="#/platform">Platform</a><a href="#/demo">Demo</a><a href="#/faq">FAQ</a><a href="#/about">About</a><a href="#/join">Join the waitlist</a><a id="mobileAccountNav" href="#/sign-in">Sign in</a>
     <a class="btn btn-primary" href="#/get-started">Get started</a>
   </div>
 </header>
@@ -1361,16 +1362,35 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 <div class="page" data-page="sign-in">
   <div class="wrap form-shell" style="max-width:520px">
     <h1 class="display" style="font-size:2.8rem">Welcome back</h1>
-    <p class="lede" style="margin:14px 0 28px">Accounts aren’t live yet. This demo sign-in checks your email format, then takes you to setup. Nothing is stored or sent anywhere.</p>
+    <p class="lede" id="authIntro" style="margin:14px 0 28px">Sign in to manage your KREUU groups and create a setup.</p>
     <form id="signinForm" novalidate>
-      <div class="field">
-        <label for="email">Email</label>
-        <input class="input" id="email" type="email" autocomplete="email" aria-describedby="emailErr" placeholder="you@example.com">
-        <div class="error" id="emailErr" aria-live="polite"></div>
+      <div class="field" id="authNameField" hidden>
+        <label for="authName">Your name</label>
+        <input class="input" id="authName" type="text" autocomplete="name" maxlength="80">
       </div>
-      <button class="btn btn-primary" type="submit">Continue</button>
+      <div class="field">
+        <label for="authEmail">Email</label>
+        <input class="input" id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com">
+      </div>
+      <div class="field">
+        <label for="authPassword">Password</label>
+        <input class="input" id="authPassword" type="password" autocomplete="current-password" minlength="8" required>
+      </div>
+      <div class="error" id="authErr" aria-live="polite"></div>
+      <button class="btn btn-primary" id="authSubmit" type="submit">Sign in</button>
     </form>
-    <p class="muted" style="margin-top:28px;font-size:.92rem">New to KREUU? <a href="#/get-started">Set up your group</a></p>
+    <p class="muted" style="margin-top:28px;font-size:.92rem"><span id="authSwitchText">New to KREUU?</span> <a id="authSwitch" href="#/sign-up">Create an account</a></p>
+  </div>
+</div>
+<div class="page" data-page="dashboard">
+  <div class="wrap form-shell" style="max-width:820px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">
+      <div><p class="kicker">Your account</p><h1 class="display" style="font-size:2.8rem">Your KREUU groups</h1><p class="muted" id="accountEmail"></p></div>
+      <button class="btn btn-ghost" id="signOut" type="button">Sign out</button>
+    </div>
+    <p class="lede" style="margin:22px 0">Groups connected to KREUU are saved here. A group can only be claimed once.</p>
+    <div id="groupsList" aria-live="polite">Loading your groups…</div>
+    <p style="margin-top:28px"><a class="btn btn-primary" href="#/get-started">Set up a group</a></p>
   </div>
 </div>
 <div class="page" data-page="start">
@@ -1741,9 +1761,21 @@ const robotAv = (cls='') => '<span class="av ai '+cls+'"><svg><use href="#robot-
 /* ---------- API layer ---------- */
 const CFG = window.KREUU_CONFIG || {API_BASE:'', CONTACT_EMAIL:''};
 const LIVE = !!CFG.API_BASE;
-async function api(path, body){
+const session = () => store.get('account', null);
+function updateAccountNav(){
+  const signedIn=!!session()?.access_token;
+  const top=$('#accountNav'), mobile=$('#mobileAccountNav');
+  top.href=mobile.href=signedIn?'#/dashboard':'#/sign-in';
+  top.textContent=mobile.textContent=signedIn?'My groups':'Sign in';
+  top.dataset.nav=signedIn?'dashboard':'sign-in';
+}
+async function api(path, body, method='POST'){
   if (!LIVE){ await new Promise(r=>setTimeout(r,600)); return {demo:true}; }
-  const res = await fetch(CFG.API_BASE.replace(/\/$/,'')+path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const token = session()?.access_token;
+  if (token) headers.Authorization = 'Bearer '+token;
+  const res = await fetch(CFG.API_BASE.replace(/\/$/,'')+path, {method, headers, body:body===undefined?undefined:JSON.stringify(body)});
   let data = {}; try { data = await res.json(); } catch(e){}
   if (!res.ok) throw new Error(data.error || 'Something went wrong on our side. Please try again, or email us.');
   return data;
@@ -1808,18 +1840,22 @@ const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.
 function watch(scope){ $$('.rv:not(.in), .const-svg:not(.in), #stageTrigger:not(.in)', scope).forEach(el => (io && !reduce) ? io.observe(el) : (el.classList.add('in'), el.id==='stageTrigger' && playStage())); }
 
 /* ---------- Router ---------- */
-const titles = {start:'KREUU: add an AI teammate to your group chat', home:'KREUU: teams don’t lose messages, they lose decisions', why:'Why KREUU', platform:'Platform | KREUU', demo:'Demo: KREUU joins a group chat', insights:'Insights | KREUU', article:'Beyond the chatbot | KREUU Insights', about:'About the team | KREUU', 'sign-in':'Sign in | KREUU', 'get-started':'Get started | KREUU', quick:'KREUU in 60 seconds', faq:'FAQ | KREUU', join:'Join the waitlist | KREUU', privacy:'Privacy Policy | KREUU', terms:'Terms of Use | KREUU'};
+const titles = {start:'KREUU: add an AI teammate to your group chat', home:'KREUU: teams don’t lose messages, they lose decisions', why:'Why KREUU', platform:'Platform | KREUU', demo:'Demo: KREUU joins a group chat', insights:'Insights | KREUU', article:'Beyond the chatbot | KREUU Insights', about:'About the team | KREUU', 'sign-in':'Sign in | KREUU', dashboard:'Your KREUU groups | KREUU', 'get-started':'Get started | KREUU', quick:'KREUU in 60 seconds', faq:'FAQ | KREUU', join:'Join the waitlist | KREUU', privacy:'Privacy Policy | KREUU', terms:'Terms of Use | KREUU'};
 function parse(){
   const h = location.hash;
   if (h && !h.startsWith('#/')) return {page:'home', params:new URLSearchParams(), anchor:h.slice(1)};
   const raw = h.replace(/^#\/?/, ''); const [path, q] = raw.split('?');
   let page = path || (store.get('mode', '')==='world' ? 'home' : 'start');
+  if (page==='sign-up') page='sign-in';
   if (page === 'world') page = 'home'; if (page.startsWith('insights/')) page = 'article'; if (!titles[page]) page = 'start';
   return {page, params:new URLSearchParams(q||'')};
 }
 let current = '';
 function route(){
   const {page, params, anchor} = parse();
+  updateAccountNav();
+  if (page==='get-started' && !session()?.access_token){ location.hash='#/sign-up?next=setup'; return; }
+  if (page==='dashboard' && !session()?.access_token){ location.hash='#/sign-in'; return; }
   if (page !== current){
     $$('.page').forEach(p => p.classList.toggle('active', p.dataset.page === page));
     $$('[data-nav]').forEach(a => { const on = a.dataset.nav === page || (page==='article' && a.dataset.nav==='insights'); on ? a.setAttribute('aria-current','page') : a.removeAttribute('aria-current'); });
@@ -1834,6 +1870,8 @@ function route(){
   if (anchor){ const el = document.getElementById(anchor); if (el) requestAnimationFrame(()=>el.scrollIntoView({behavior: reduce?'auto':'smooth'})); }
   else if (!(page==='get-started' && current==='get-started')) window.scrollTo({top:0, behavior:'auto'});
   if (page === 'get-started') renderStep(parseInt(params.get('step'),10) || 1);
+  if (page === 'sign-in') setAuthMode(location.hash.startsWith('#/sign-up')?'register':'login');
+  if (page === 'dashboard') loadGroups();
   if (page === 'demo') openDemo();
   if (page === 'join'){ const k=params.get('form'); selectSeg(['partner','feedback'].includes(k)?k:'waitlist'); }
   const prev = current; current = page;
@@ -1866,18 +1904,48 @@ addEventListener('scroll', () => {
   bar.style.width = Math.max(0, Math.min(100, (-r.top + innerHeight*.2) / (art.offsetHeight - innerHeight*.6) * 100)) + '%';
 }, {passive:true});
 
-/* ---------- Sign in (demo) ---------- */
+/* ---------- Accounts ---------- */
+let authMode = 'login';
+function setAuthMode(mode){
+  authMode = mode;
+  const registering = mode==='register';
+  $('#authNameField').hidden = !registering;
+  $('#authPassword').autocomplete = registering?'new-password':'current-password';
+  $('#authIntro').textContent = registering?'Create an account to save and manage your KREUU groups.':'Sign in to manage your KREUU groups and create a setup.';
+  $('#authSubmit').textContent = registering?'Create account':'Sign in';
+  $('#authSwitchText').textContent = registering?'Already have an account?':'New to KREUU?';
+  $('#authSwitch').textContent = registering?'Sign in':'Create an account';
+  $('#authSwitch').href = registering?'#/sign-in':'#/sign-up';
+}
 $('#signinForm').addEventListener('submit', e => {
   e.preventDefault();
-  const el = $('#email'), err = $('#emailErr'), v = el.value.trim();
-  const ok = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
-  el.setAttribute('aria-invalid', String(!ok));
-  err.textContent = !v ? 'Enter your email address.' : ok ? '' : 'Enter an email address like name@example.com.';
-  if (!ok){ el.focus(); return; }
-  const s = store.get('setup', {}); s.email = v; store.set('setup', s);
-  toast('Demo sign-in complete. <b>Let’s set up your group.</b>');
-  location.hash = '#/get-started?step=1';
+  const email=$('#authEmail').value.trim(), password=$('#authPassword').value, name=$('#authName').value.trim();
+  const err=$('#authErr'); err.textContent='';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ err.textContent='Enter a valid email address.'; return; }
+  if (password.length<8){ err.textContent='Use a password of at least 8 characters.'; return; }
+  if (!LIVE){ err.textContent='Account sign-in is unavailable because this site is not connected to the KREUU API.'; return; }
+  const button=$('#authSubmit'); button.disabled=true;
+  api(authMode==='register'?'/auth/register':'/auth/login',
+      authMode==='register'?{name,email,password}:{email,password})
+    .then(data=>{ store.set('account',data); const setup=location.hash.includes('next=setup'); location.hash=setup?'#/get-started?step=1':'#/dashboard'; })
+    .catch(error=>{ err.textContent=error.message; })
+    .finally(()=>{ button.disabled=false; });
 });
+$('#signOut').addEventListener('click',()=>{store.set('account',null);location.hash='#/sign-in';});
+async function loadGroups(){
+  const account=session();
+  $('#accountEmail').textContent=account?.user?.email||'';
+  const list=$('#groupsList'); list.textContent='Loading your groups…';
+  try{
+    const data=await api('/me/groups',undefined,'GET');
+    list.innerHTML=data.items.length?'<div style="display:grid;gap:12px">'+data.items.map(g=>{
+      const label=(g.platform||'').charAt(0).toUpperCase()+(g.platform||'').slice(1);
+      const date=new Date(g.connected_at*1000).toLocaleDateString();
+      const room=g.platform==='discord'&&g.group_key.startsWith('discord:')?'<a href="https://discord.com/channels/'+encodeURIComponent(g.group_key.slice(8))+'" target="_blank" rel="noopener">Open Discord</a>':'';
+      return '<article style="border:1px solid var(--rule);border-radius:16px;padding:18px"><h2 style="font-size:1.2rem;margin:0 0 8px">'+esc(g.name||'Your group')+'</h2><p class="muted" style="margin:0">'+esc(label)+' · Connected '+esc(date)+'</p><p style="margin:12px 0 0"><a href="'+esc(CFG.API_BASE.replace(/\/$/,''))+'/connect/'+encodeURIComponent(g.setup_id)+'">View setup</a> '+room+'</p></article>';
+    }).join('')+'</div>':'<p class="muted">No groups connected yet. Create a setup link to invite KREUU.</p>';
+  }catch(error){ list.innerHTML='<p class="error">'+esc(error.message)+'</p>'; }
+}
 
 /* =====================================================
    PENDULUM HERO: concept and original code by Henry (KREUU frontend team),
@@ -2007,6 +2075,7 @@ const OPT = {
 };
 const label = (list, id) => (list.find(x=>x[0]===id)||[])[1] || id;
 let S = Object.assign({name:'', email:'', app:'discord', group:'', type:'', persona:'', speak:'', helps:[], memory:true, v:0}, store.get('setup', {}));
+if (session()?.user){ S.name=session().user.name||S.name; S.email=session().user.email||S.email; }
 let lastStep = 1;
 function save(){ S.v = Date.now(); store.set('setup', S); }
 function opts(name, kind, items, sel, cols){
@@ -2016,7 +2085,7 @@ function opts(name, kind, items, sel, cols){
   }).join('') + '</div></fieldset>';
 }
 const STEPS = {
-  1: () => '<p class="kicker">Welcome</p><h1 class="display">Let’s bring KREUU to your group.</h1><p class="lede">Five quick steps. At the end you’ll get a private link that opens KREUU inside your chat app.</p><div class="note">This is a demo. Nothing you type here is stored or sent anywhere.</div>'
+  1: () => '<p class="kicker">Welcome</p><h1 class="display">Let’s bring KREUU to your group.</h1><p class="lede">Five quick steps. At the end you’ll get a private link that opens KREUU inside your chat app.</p><div class="note">Your setup is saved to your KREUU account.</div>'
     + '<div class="field"><label for="fName">Your name</label><input class="input" id="fName" maxlength="40" autocomplete="given-name" value="'+esc(S.name)+'" aria-describedby="fNameErr"><div class="error" id="fNameErr" aria-live="polite"></div></div>'
     + '<div class="field"><label for="fEmail">Email</label><input class="input" id="fEmail" type="email" autocomplete="email" value="'+esc(S.email)+'" placeholder="you@example.com" aria-describedby="fEmailErr"><div class="error" id="fEmailErr" aria-live="polite"></div></div>',
   2: () => '<h1 class="display">Where does your group talk?</h1><p class="lede">KREUU comes to your chat, not the other way round. Discord is live today; the team is bringing KREUU to more apps.</p>'
@@ -2053,6 +2122,7 @@ function validate(n){
 }
 function firstIncomplete(){ return !(S.name&&S.email)?1:!S.app?2:!(S.group&&S.type)?3:!(S.persona&&S.speak&&S.helps.length)?4:6; }
 function renderStep(n){
+  if (session()?.user){ S.name=session().user.name||S.name; S.email=session().user.email||S.email; }
   n = Math.max(1, Math.min(6, n)); const fi = firstIncomplete(); if (n > fi) n = fi;
   const nav = n===6 ? '<div class="ob-nav"><button type="button" class="btn btn-ghost" data-goto="5">Back</button><a class="btn btn-primary" href="#/demo" id="openApp">Open in Discord</a></div>'
     : '<div class="ob-nav">'+(n>1?'<button type="button" class="btn btn-ghost" data-goto="'+(n-1)+'">Back</button>':'<span></span>')+'<button type="submit" class="btn btn-primary">'+(n===5?'Create my link':'Continue')+'</button></div>';
@@ -2348,6 +2418,7 @@ starfield($('.pd-sky'),{pointerHost:hero,density:5600,max:140,palette:['#FFFFFF'
     const app = form.sApp.value, group = $('#sGroup').value.trim(), email = $('#sEmail').value.trim(), persona = form.sPersona.value;
     if (!group){ err.textContent = 'Give your group a name.'; $('#sGroup').focus(); return; }
     if (!EMAIL_RE.test(email)){ err.textContent = 'Enter a valid email address.'; $('#sEmail').focus(); return; }
+    if (!session()?.access_token){ location.hash='#/sign-up?next=setup'; return; }
     go.disabled = true; go.textContent = 'Creating your link…';
     try {
       const d = await api('/api/v1/setups', {email, app, group_name:group, persona, speak:'smart', memory:true, source:'simple-home'});

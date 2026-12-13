@@ -120,7 +120,9 @@ def test_duplicate_decisions_not_saved(engine, store):
 def test_connect_code_in_chat(store):
     site = WebsiteService(store, Settings())
     eng = KreuuEngine(store, MockProvider(), on_connect=site.connect_group)
-    sid = site.create_setup({"email": "a@b.co", "app": "discord", "group_name": "Crew", "persona": "coach"})["setup_id"]
+    uid = store.create_user("a@b.co", "Amara", "password hash")
+    sid = site.create_setup({"app": "discord", "group_name": "Crew", "persona": "coach"},
+                            {"id": uid, "email": "a@b.co", "name": "Amara"})["setup_id"]
     r = say(eng, "Amara", f"@KREUU connect {sid}")
     assert "Connected" in r.text and store.get_settings(KEY).persona == "coach"
     r = say(eng, "Amara", "@KREUU connect deadbeef00")

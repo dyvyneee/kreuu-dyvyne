@@ -29,6 +29,7 @@ from app.core.ai import personas
 from app.core.ai.types import GroupSettings
 from app.core.config import Settings
 from app.core.store.sql import SQLStore
+from app.services.notifications import notify_owner
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SETUP_TTL_SECONDS = 14 * 24 * 3600
@@ -66,9 +67,11 @@ class WebsiteService:
         if data.get("consent") is False:
             raise FormError("Please agree to the privacy policy to join.")
         if not self.store.signup_exists("waitlist", email):
-            self.store.add_signup("waitlist", email, {
-                "name": _clean(data.get("name"), 80), "role": _clean(data.get("role"), 80),
-                "app": _clean(data.get("app"), 40), "source": _clean(data.get("source"), 40)})
+            details = {"name": _clean(data.get("name"), 80), "role": _clean(data.get("role"), 80),
+                       "app": _clean(data.get("app"), 40), "source": _clean(data.get("source"), 40)}
+            self.store.add_signup("waitlist", email, details)
+            notify_owner(self.settings, "New KREUU waitlist signup",
+                         f"Email: {email}\n" + "\n".join(f"{k.title()}: {v}" for k, v in details.items()))
         return {"ok": True}
 
     def partner(self, data: dict) -> dict:
@@ -78,9 +81,11 @@ class WebsiteService:
         message = _clean(data.get("message"), 2000)
         if len(message) < 10:
             raise FormError("Tell us a little about how you'd like to work with us.")
-        self.store.add_signup("partner", email, {"name": _clean(data.get("name"), 80),
-                                                 "organisation": _clean(data.get("organisation"), 120),
-                                                 "message": message})
+        details = {"name": _clean(data.get("name"), 80),
+                   "organisation": _clean(data.get("organisation"), 120), "message": message}
+        self.store.add_signup("partner", email, details)
+        notify_owner(self.settings, "New KREUU partnership request",
+                     f"Email: {email}\n" + "\n".join(f"{k.title()}: {v}" for k, v in details.items()))
         return {"ok": True}
 
     def feedback(self, data: dict) -> dict:
@@ -88,13 +93,15 @@ class WebsiteService:
         if len(message) < 5:
             raise FormError("Write your suggestion before sending.")
         email = _email(data, required=False)
-        self.store.add_signup("feedback", email or "anonymous", {"name": _clean(data.get("name"), 80),
-                                                                 "message": message})
+        name = _clean(data.get("name"), 80)
+        self.store.add_signup("feedback", email or "anonymous", {"name": name, "message": message})
+        notify_owner(self.settings, "New KREUU suggestion",
+                     f"Name: {name or 'Not provided'}\nEmail: {email or 'Anonymous'}\n\n{message}")
         return {"ok": True}
 
     # --- setup -> links ------------------------------------------------------
-    def create_setup(self, data: dict) -> dict:
-        email = _email(data)
+    def create_setup(self, data: dict, user: dict) -> dict:
+        email = _email({"email": user.get("email", "")})
         app = _clean(data.get("app"), 20).lower() or "discord"
         if app not in APPS:
             raise FormError("KREUU works on Discord and Telegram right now. More apps are coming soon.")
@@ -106,8 +113,10 @@ class WebsiteService:
         clean = {"name": _clean(data.get("name"), 80), "email": email, "group_name": group,
                  "group_type": _clean(data.get("group_type"), 40), "persona": persona,
                  "speak": _clean(data.get("speak"), 30) or "smart", "helps": helps,
-                 "memory": data.get("memory") is not False, "app": app}
+                 "memory": data.get("memory") is not False, "app": app, "user_id": user["id"]}
         setup_id = self.store.create_setup(clean, platform=app)
+        notify_owner(self.settings, "New KREUU group setup",
+                     f"Account: {email}\nGroup: {group}\nPlatform: {app.title()}")
         return self.links(setup_id, app)
 
     def links(self, setup_id: str, app: str = "discord") -> dict:
@@ -163,6 +172,12 @@ class WebsiteService:
         s = self._live_setup(setup_id)
         if s["status"] == "connected" and s["group_key"] and s["group_key"] != group_key:
             raise FormError("That code is already connected to another group. Get a new one at kreuu.org.")
+        if not group_key.startswith(s["platform"] + ":"):
+            raise FormError("That setup link is for a different chat platform.")
+        owner_id = s["data"].get("user_id", "")
+        if not owner_id or not self.store.claim_group(group_key, owner_id, setup_id, s["platform"], group_name or
+                                                       s["data"].get("group_name", "")):
+            raise FormError("KREUU is already connected to this group. Ask the group owner to manage its setup.")
         settings = settings_from_setup(group_key, s["data"], setup_id)
         self.store.save_settings(settings)
         self.store.complete_setup(setup_id, group_key, connected_name=group_name)

@@ -1,12 +1,13 @@
 """HTTP API (FastAPI).
 
-Website (public, no login)       POST /api/v1/waitlist | /partners | /feedback | /setups
+Website (public, no login)       POST /api/v1/waitlist | /partners | /feedback
+Account required                 POST /api/v1/setups
 Setup status (connect page)      GET  /api/v1/setups/{id}
 Branded connect page             GET  /connect/{id}       short links: GET /go/{id}/discord | /go/{id}/telegram
 Discord install callback         GET  /api/v1/discord/callback?code=..&guild_id=..&state=<setup_id>
 Personalities                    GET  /api/v1/personas
 Dashboard (Bearer token)         POST /auth/register | /auth/login     GET /me
-                                 GET/PATCH /me/preferences
+                                 GET/PATCH /me/preferences | GET /me/groups
                                  POST /assistant/requests              GET /assistant/requests
 Group memory (Bearer token)      GET  /groups/{group_key}/decisions | /action-items
 Telegram webhook                 POST /webhooks/telegram/{secret}
@@ -124,9 +125,9 @@ async def feedback(request: Request, c: Container = Depends(get_container)):
 
 
 @router.post("/api/v1/setups", status_code=201)
-async def setups(request: Request, c: Container = Depends(get_container)):
+async def setups(request: Request, user: dict = Depends(current_user), c: Container = Depends(get_container)):
     try:
-        return c.website.create_setup(await body(request))
+        return c.website.create_setup(await body(request), user)
     except FormError as e:
         return err(str(e), 422)
 
@@ -194,7 +195,11 @@ def avatar(name: str):
 @router.post("/auth/register", status_code=201)
 async def register(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
-    return c.auth.register(d.get("email", ""), d.get("password", ""), d.get("name", ""))
+    session = c.auth.register(d.get("email", ""), d.get("password", ""), d.get("name", ""))
+    from app.services.notifications import notify_owner
+    notify_owner(c.settings, "New KREUU account",
+                 f"Name: {session['user']['name'] or 'Not provided'}\nEmail: {session['user']['email']}")
+    return session
 
 
 @router.post("/auth/login")
@@ -205,9 +210,7 @@ async def login(request: Request, c: Container = Depends(get_container)):
 
 @router.post("/auth/forgot-password", status_code=202)
 async def forgot_password(request: Request):
-    # Always the same answer, so attackers can't learn which emails have accounts.
-    # TODO(backend): send a reset email once the kreuu.org mailbox is set up.
-    return {"ok": True, "message": "If that email has an account, we've sent reset instructions."}
+    return err("Password reset is not available yet. Contact KREUU support for help.", 501)
 
 
 @router.get("/me")
@@ -218,6 +221,11 @@ def me(user: dict = Depends(current_user)):
 @router.get("/me/preferences")
 def get_prefs(user: dict = Depends(current_user)):
     return user.get("preferences", {})
+
+
+@router.get("/me/groups")
+def my_groups(user: dict = Depends(current_user), c: Container = Depends(get_container)):
+    return {"items": c.store.groups_for_user(user["id"])}
 
 
 @router.patch("/me/preferences")
@@ -252,12 +260,15 @@ def my_requests(user: dict = Depends(current_user), c: Container = Depends(get_c
 
 @router.get("/groups/{group_key}/decisions")
 def group_decisions(group_key: str, user: dict = Depends(current_user), c: Container = Depends(get_container)):
-    # TODO(backend): check this user is a member/admin of the group before returning.
+    if not c.store.user_owns_group(user["id"], group_key):
+        return err("Not found.", 404)
     return {"items": [d.__dict__ for d in c.store.decisions(group_key)]}
 
 
 @router.get("/groups/{group_key}/action-items")
 def group_actions(group_key: str, user: dict = Depends(current_user), c: Container = Depends(get_container)):
+    if not c.store.user_owns_group(user["id"], group_key):
+        return err("Not found.", 404)
     return {"items": [a.__dict__ for a in c.store.action_items(group_key)]}
 
 

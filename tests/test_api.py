@@ -59,7 +59,12 @@ def test_website_forms(client):
 
 
 def test_setup_connect_page_go_and_callback(client):
-    out = client.post("/api/v1/setups", json=SETUP).json()
+    assert client.post("/api/v1/setups", json=SETUP).status_code == 401
+    session = client.post("/auth/register", json={
+        "name": "Ada", "email": "ada@example.com", "password": "Secret123",
+    }).json()
+    headers = {"Authorization": "Bearer " + session["access_token"]}
+    out = client.post("/api/v1/setups", json=SETUP, headers=headers).json()
     sid = out["setup_id"]
     assert out["link"] == f"https://api.kreuu.org/connect/{sid}"
     page = client.get(f"/connect/{sid}")
@@ -72,7 +77,32 @@ def test_setup_connect_page_go_and_callback(client):
     cb = client.get(f"/api/v1/discord/callback?state={sid}&guild_id=998877665544", follow_redirects=False)
     assert cb.status_code == 303 and cb.headers["location"] == f"/connect/{sid}?connected=1"
     assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "connected"
+    groups = client.get("/me/groups", headers=headers).json()["items"]
+    assert len(groups) == 1 and groups[0]["group_key"] == "discord:998877665544"
+    assert client.get("/groups/discord:998877665544/decisions", headers=headers).status_code == 200
     assert client.get("/connect/doesnotexist").status_code == 404
+
+
+def test_group_history_is_private_to_the_account(client):
+    session = client.post("/auth/register", json={
+        "name": "Ada", "email": "ada@example.com", "password": "Secret123",
+    }).json()
+    other = client.post("/auth/register", json={
+        "name": "Bea", "email": "bea@example.com", "password": "Secret123",
+    }).json()
+    headers = {"Authorization": "Bearer " + session["access_token"]}
+    other_headers = {"Authorization": "Bearer " + other["access_token"]}
+    setup = client.post("/api/v1/setups", json=SETUP, headers=headers).json()
+    client.get(f"/api/v1/discord/callback?state={setup['setup_id']}&guild_id=998877665544")
+
+    assert client.get("/me/groups", headers=other_headers).json()["items"] == []
+    assert client.get("/groups/discord:998877665544/decisions", headers=other_headers).status_code == 404
+
+
+def test_password_reset_does_not_claim_to_send_an_email(client):
+    response = client.post("/auth/forgot-password", json={"email": "ada@example.com"})
+    assert response.status_code == 501
+    assert "not available yet" in response.json()["error"]
 
 
 def test_avatars_and_personas(client):

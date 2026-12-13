@@ -52,6 +52,10 @@ SCHEMA = [
         id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '',
         password_hash TEXT NOT NULL, preferences TEXT NOT NULL DEFAULT '{}',
         created_at BIGINT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS connected_groups (
+        group_key TEXT PRIMARY KEY, owner_user_id TEXT NOT NULL, setup_id TEXT NOT NULL UNIQUE,
+        platform TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', connected_at BIGINT NOT NULL)""",
+    "CREATE INDEX IF NOT EXISTS ix_connected_groups_owner ON connected_groups (owner_user_id, connected_at)",
     """CREATE TABLE IF NOT EXISTS digests (
         id TEXT PRIMARY KEY, group_key TEXT NOT NULL, start_ts BIGINT NOT NULL, end_ts BIGINT NOT NULL,
         message_count INTEGER NOT NULL, summary TEXT NOT NULL, created_at BIGINT NOT NULL)""",
@@ -111,6 +115,7 @@ class SQLStore:
             raise ValueError(f"Unsupported DATABASE_URL: {database_url}")
         for stmt in SCHEMA:
             self._exec(stmt)
+        self._backfill_connected_groups()
         self.fts = False
         if not self._pg:
             try:  # full-text search over 90 days of chat + shared documents
@@ -352,6 +357,44 @@ class SQLStore:
         self._exec("UPDATE setups SET status='connected', group_key=?, data=? WHERE id=?",
                    (group_key, json.dumps(data), setup_id))
 
+    def claim_group(self, group_key: str, owner_user_id: str, setup_id: str,
+                    platform: str, name: str = "") -> bool:
+        """Claim a platform group once; same setup may reconnect idempotently."""
+        self._backfill_connected_groups()
+        self._exec(
+            "INSERT INTO connected_groups (group_key, owner_user_id, setup_id, platform, name, connected_at) "
+            "VALUES (?,?,?,?,?,?) ON CONFLICT (group_key) DO NOTHING",
+            (group_key, owner_user_id, setup_id, platform, name[:100], now()))
+        rows = self._rows("SELECT owner_user_id, setup_id FROM connected_groups WHERE group_key=?", (group_key,))
+        return bool(rows and rows[0] == (owner_user_id, setup_id))
+
+    def _backfill_connected_groups(self) -> None:
+        for setup_id, raw, platform, group_key, connected_at in self._rows(
+                "SELECT id, data, platform, group_key, created_at FROM setups "
+                "WHERE status='connected' AND group_key!=''"):
+            data = json.loads(raw)
+            owner_id = data.get("user_id", "")
+            if not owner_id:
+                users = self._rows("SELECT id FROM users WHERE lower(email)=?", (data.get("email", "").lower(),))
+                owner_id = users[0][0] if users else ""
+            if owner_id:
+                self._exec(
+                    "INSERT INTO connected_groups (group_key, owner_user_id, setup_id, platform, name, connected_at) "
+                    "VALUES (?,?,?,?,?,?) ON CONFLICT (group_key) DO NOTHING",
+                    (group_key, owner_id, setup_id, platform, data.get("connected_name", data.get("group_name", "")),
+                     connected_at))
+
+    def groups_for_user(self, user_id: str) -> list[dict]:
+        rows = self._rows(
+            "SELECT group_key, setup_id, platform, name, connected_at FROM connected_groups "
+            "WHERE owner_user_id=? ORDER BY connected_at DESC", (user_id,))
+        return [{"group_key": key, "setup_id": setup, "platform": platform, "name": name,
+                 "connected_at": connected_at} for key, setup, platform, name, connected_at in rows]
+
+    def user_owns_group(self, user_id: str, group_key: str) -> bool:
+        return bool(self._rows("SELECT 1 FROM connected_groups WHERE owner_user_id=? AND group_key=?",
+                               (user_id, group_key)))
+
     # -- website forms -------------------------------------------------------
     def add_signup(self, kind: str, email: str, data: dict) -> str:
         sid = new_id()
@@ -374,6 +417,7 @@ class SQLStore:
         uid = new_id()
         self._exec("INSERT INTO users (id, email, name, password_hash, preferences, created_at) VALUES (?,?,?,?,?,?)",
                    (uid, email.lower(), name, password_hash, "{}", now()))
+        self._backfill_connected_groups()
         return uid
 
     def user_by_email(self, email: str) -> dict | None:

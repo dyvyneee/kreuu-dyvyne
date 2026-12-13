@@ -20,6 +20,12 @@ def site(store, **kw):
     return WebsiteService(store, Settings(**kw))
 
 
+def owner(store, email="d@x.co", name="Dyvyne"):
+    existing = store.user_by_email(email)
+    uid = existing["id"] if existing else store.create_user(email, name, "hash")
+    return {"id": uid, "email": email, "name": name}
+
+
 # ------------------------------------------------------------------ website
 def test_waitlist_dedupes_and_validates(store):
     s = site(store)
@@ -40,6 +46,45 @@ def test_partner_and_feedback(store):
         s.partner({"name": "Tolu", "email": "t@x.co", "message": "hi"})
 
 
+def test_owner_email_notification_uses_configured_smtp(monkeypatch):
+    from app.services import notifications
+
+    sent = []
+
+    class FakeSMTP:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def login(self, username, password):
+            assert username == "resend" and password == "smtp-secret"
+
+        def send_message(self, message):
+            sent.append(message)
+
+    monkeypatch.setattr(notifications.smtplib, "SMTP_SSL", FakeSMTP)
+    settings = Settings(email_smtp_host="smtp.resend.com", email_smtp_port=465,
+                        email_smtp_username="resend", email_smtp_password="smtp-secret",
+                        email_from="KREUU <hello@example.com>", contact_email="owner@example.com")
+
+    assert notifications.notify_owner(settings, "New suggestion", "Please add reminders.")
+    assert sent[0]["To"] == "owner@example.com"
+    assert sent[0]["Subject"] == "New suggestion"
+    assert "Please add reminders." in sent[0].get_content()
+
+
+def test_owner_email_notification_reports_missing_smtp_configuration(caplog):
+    from app.services.notifications import notify_owner
+
+    assert not notify_owner(Settings(), "New signup", "Ada signed up")
+    assert "configure Resend SMTP" in caplog.text
+
+
 SETUP = {"name": "Dyvyne", "email": "d@x.co", "app": "discord", "group_name": "Final year crew",
          "group_type": "study", "persona": "challenger", "speak": "decisions",
          "helps": ["summarise", "decisions"], "memory": True}
@@ -49,7 +94,7 @@ def test_setup_creates_branded_and_app_links(store):
     s = site(store, discord_client_id="123456789", telegram_bot_username="KreuuBot",
              discord_redirect_uri="https://api.kreuu.org/api/v1/discord/callback",
              public_base_url="https://api.kreuu.org")
-    out = s.create_setup(SETUP)
+    out = s.create_setup(SETUP, owner(store))
     sid = out["setup_id"]
     assert out["link"] == out["connect_url"] == f"https://api.kreuu.org/connect/{sid}"
     q = parse_qs(urlparse(out["discord_url"]).query)
@@ -61,14 +106,14 @@ def test_setup_creates_branded_and_app_links(store):
 
 def test_setup_view_hides_email(store):
     s = site(store)
-    view = s.setup_view(s.create_setup(SETUP)["setup_id"])
+    view = s.setup_view(s.create_setup(SETUP, owner(store))["setup_id"])
     assert "email" not in str(view) and view["persona"]["key"] == "challenger"
     assert view["group_name"] == "Final year crew" and view["status"] == "pending"
 
 
 def test_setup_callback_applies_settings(store):
     s = site(store, discord_client_id="1")
-    sid = s.create_setup(SETUP)["setup_id"]
+    sid = s.create_setup(SETUP, owner(store))["setup_id"]
     settings = s.complete_discord_setup(sid, "112233445566778899")
     saved = store.get_settings("discord:112233445566778899")
     assert saved.persona == "challenger" and saved.suggest_decisions and saved.memory_enabled
@@ -79,28 +124,43 @@ def test_setup_callback_applies_settings(store):
 
 def test_code_cannot_hijack_another_group(store):
     s = site(store)
-    sid = s.create_setup(SETUP)["setup_id"]
+    sid = s.create_setup(SETUP, owner(store))["setup_id"]
     s.connect_group(sid, "discord:111111")
     s.connect_group(sid, "discord:111111")          # same group again is fine
     with pytest.raises(FormError, match="already connected"):
         s.connect_group(sid, "telegram:-555")
 
 
+def test_group_can_only_be_claimed_once_and_is_listed_for_its_account(store):
+    s = site(store)
+    first_owner = owner(store, "one@example.com", "One")
+    second_owner = owner(store, "two@example.com", "Two")
+    first = s.create_setup(SETUP, first_owner)["setup_id"]
+    second = s.create_setup(SETUP, second_owner)["setup_id"]
+
+    s.connect_group(first, "discord:1122334455", "Crew")
+    with pytest.raises(FormError, match="already connected"):
+        s.connect_group(second, "discord:1122334455", "Crew")
+
+    assert [g["setup_id"] for g in store.groups_for_user(first_owner["id"])] == [first]
+    assert store.groups_for_user(second_owner["id"]) == []
+
+
 def test_setup_rejects_bad_input(store):
     s = site(store)
     with pytest.raises(FormError):
-        s.create_setup({**SETUP, "app": "whatsapp"})
-    assert s.create_setup({**SETUP, "app": "telegram"})["setup_id"]
+        s.create_setup({**SETUP, "app": "whatsapp"}, owner(store))
+    assert s.create_setup({**SETUP, "app": "telegram"}, owner(store))["setup_id"]
     with pytest.raises(FormError):
         s.complete_discord_setup("nope", "112233445566778899")
-    sid = s.create_setup(SETUP)["setup_id"]
+    sid = s.create_setup(SETUP, owner(store))["setup_id"]
     with pytest.raises(FormError):
         s.complete_discord_setup(sid, "abc")
 
 
 def test_expired_setup(store, monkeypatch):
     s = site(store)
-    sid = s.create_setup(SETUP)["setup_id"]
+    sid = s.create_setup(SETUP, owner(store))["setup_id"]
     import app.services.website as w
     monkeypatch.setattr(w.time, "time", lambda: 10**11)
     with pytest.raises(FormError, match="expired"):
@@ -108,7 +168,7 @@ def test_expired_setup(store, monkeypatch):
 
 
 def test_unconfigured_apps_are_marked(store):
-    out = site(store, public_base_url="https://kreuu.org").create_setup(SETUP)
+    out = site(store, public_base_url="https://kreuu.org").create_setup(SETUP, owner(store))
     assert out["discord_url"].endswith("#discord-not-configured")
     assert out["telegram_url"].endswith("#telegram-not-configured")
 
@@ -182,7 +242,7 @@ def test_invite_uses_bot_application_id(store):
     from app.core.container import STATUS
     STATUS["discord_app_id"] = "1234567890"
     try:
-        link = site(store).create_setup(SETUP)["discord_url"]
+        link = site(store).create_setup(SETUP, owner(store))["discord_url"]
         assert "client_id=1234567890" in link
     finally:
         STATUS.pop("discord_app_id", None)
