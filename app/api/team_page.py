@@ -101,7 +101,8 @@ const TABS=[['complaints','Complaints'],['groups','Groups'],['users','Users'],['
 function render(){const c=D.counts,s=D.status;
   const al=[];
   if(!/^persistent|^local/.test(s.storage))al.push('<b>Storage is temporary.</b> Sign-ups are lost on every redeploy. Add a Railway volume at /data.');
-  if(!s.email)al.push('<b>Email is off.</b> People can’t get sign-in codes. Set SMTP_PASSWORD in Railway.');
+  if(!s.email)al.push('<b>Email is off.</b> People can\u2019t get sign-in codes. Set RESEND_API_KEY or BREVO_API_KEY in Railway (see ADMIN.md).');
+  else if(/failed/.test(s.email_state||''))al.push('<b>Email problem:</b> '+esc(s.email_state));
   if(/^manual/.test(s.discord_connect))al.push('<b>Discord linking is manual.</b> '+esc(s.discord_connect.replace(/^manual:\s*/,''))+'. Steps are in ADMIN.md.');
   if(/error/i.test(s.telegram))al.push('<b>Telegram:</b> '+esc(s.telegram));
   if(!/online/.test(s.discord))al.push('<b>Discord bot:</b> '+esc(s.discord));

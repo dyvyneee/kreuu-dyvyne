@@ -91,7 +91,7 @@ def signin(client, monkeypatch, email="ada@x.co"):
     c = get_container()
     box = []
     monkeypatch.setattr(type(c.notifier), "email_on", property(lambda self: True))
-    monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: box.append((to, subj, body)))
+    monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: box.append((to, subj, body)) or True)
     monkeypatch.setattr(c.notifier, "_deliver", lambda *a, **k: None)
     assert client.post("/api/v1/account/code", json={"email": email}).status_code == 200
     code = [m for m in box if m[0] == email.strip().lower()][-1][1].split()[0]
@@ -118,7 +118,7 @@ def test_sign_in_codes_are_single_use_limited_and_expire(client, monkeypatch):
     c = get_container()
     box = []
     monkeypatch.setattr(type(c.notifier), "email_on", property(lambda self: True))
-    monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: box.append(subj))
+    monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: box.append(subj) or True)
     client.post("/api/v1/account/code", json={"email": "bo@x.co"})
     code = box[-1].split()[0]
     assert len(code) == 6 and code.isdigit()

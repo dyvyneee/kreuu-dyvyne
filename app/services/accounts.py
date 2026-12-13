@@ -63,10 +63,15 @@ class AccountService:
         self.store.save_email_code(f"{purpose}:{email}", _hash(f"{purpose}:{email}:{code}"),
                                    int(time.time()) + CODE_MINUTES * 60)
         what = "the KREUU team site" if purpose == "admin" else "KREUU"
-        self.notifier.mail_person(
+        sent = self.notifier.mail_person(
             email, f"{code} is your KREUU code",
             f"Your code for {what} is:\n\n    {code}\n\nIt works for {CODE_MINUTES} minutes and only once.\n\n"
-            "Didn't ask for this? Ignore this email; nobody can get in without the code.\n\nKREUU · hello@kreuu.org")
+            "Didn't ask for this? Ignore this email; nobody can get in without the code.\n\nKREUU · hello@kreuu.org",
+            background=False)   # wait, so we can say honestly if it didn't go out
+        if not sent:
+            self.store.delete_email_code(f"{purpose}:{email}")
+            raise FormError("We couldn't send your code just now. Please try again in a few minutes, "
+                            "or email hello@kreuu.org.")
         return {"ok": True, "message": f"We've sent a 6-digit code to {email}."}
 
     def verify(self, email: str, code: str, purpose: str = "user") -> dict:
