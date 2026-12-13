@@ -19,7 +19,8 @@ FACTS = """KREUU facts (the only facts you may use):
   enter an email, then tap "Get my KREUU link". The link opens the app and asks which group to add KREUU to.
   On Discord you need permission to add apps to the server (usually admins). On Telegram, add it as a member of the group.
 - What it does: answers questions; "catch me up" (summary of what you missed); recaps ("recap this week");
-  remembers up to 90 days and 3,000+ messages per group; "when did we talk about X?"; saves decisions
+  remembers up to 90 days per group (on Discord it can also read back up to 3,000 older messages; Telegram
+  doesn't let bots read messages sent before they joined, so there KREUU remembers from the moment it's added); "when did we talk about X?"; saves decisions
   ("log that"); action items with owners; reads links, PDFs, Word, PowerPoint, Excel and images; live news;
   reminders ("remind us Friday at 6pm to..."); replies in the user's language (English, Pidgin, Yoruba, Igbo,
   Hausa, French and more); "panel" mode where several personalities discuss a question.
@@ -27,10 +28,15 @@ FACTS = """KREUU facts (the only facts you may use):
   Naija Padi. Change with "@KREUU be the scribe" or /personality on Discord.
 - When it speaks: by default it answers when mentioned and sometimes joins in when it can clearly help.
   "@KREUU be quiet" makes it answer only when mentioned. When added to a group it announces that it is a bot.
+- Changing settings later: "My groups" on the website (kreuu.org/#/dashboard) lets the person who set KREUU up
+  change its personality, when it replies, reply length, language, time zone, notes, and clear its memory.
+  The browser used for setup remembers it; on another device, enter the setup email there to get a private link.
 - Privacy: each group's memory stays in that group. "@KREUU forget everything" deletes a group's history.
+  Chat older than 90 days is deleted automatically. If KREUU is removed from a group, everything it kept about
+  that group is deleted 30 days later (adding it back before then keeps it).
   Full privacy policy and terms are being updated by the team's Safety & Privacy lead.
 - Price: KREUU is free while it is being developed. To keep it free, each group has a daily limit of AI replies
-  that resets at midnight.
+  that resets at midnight, and a short pause if one person or group sends many requests within a minute.
 - KREUU is still being developed. The team welcomes all suggestions and feedback; more features are coming.
 - Contact: hello@kreuu.org"""
 

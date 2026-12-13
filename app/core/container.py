@@ -27,6 +27,8 @@ class Container:
     website: WebsiteService
     notifier: Notifier
     support: SupportService
+    lifecycle: "GroupLifecycle"
+    manage: "ManageService"
 
 
 def build(settings: Settings | None = None) -> Container:
@@ -39,14 +41,21 @@ def build(settings: Settings | None = None) -> Container:
                          retention_days=settings.retention_days, web_search=settings.web_search,
                          gemini_key=settings.openai_api_key if "generativelanguage" in settings.openai_base_url else "",
                          gemini_model=settings.ai_model, doc_chars=settings.doc_chars, live_web=settings.live_web,
-                         daily_group_limit=settings.daily_group_limit, reader_url=settings.reader_url)
+                         daily_group_limit=settings.daily_group_limit, reader_url=settings.reader_url,
+                         spam_user_per_min=settings.spam_user_per_min,
+                         spam_group_per_min=settings.spam_group_per_min)
     notifier = Notifier(settings)
     website = WebsiteService(store, settings, notifier)
     engine.on_connect = website.connect_group   # "@KREUU connect <code>" in any group
     auth = AuthService(store, settings.jwt_secret, settings.jwt_ttl_minutes, notifier)
     support = SupportService(lambda system, user, n: engine._complete(system, user, n), store, notifier,
                              settings.contact_email, settings.support_daily_limit)
-    return Container(settings, store, engine, auth, website, notifier, support)
+    from app.services.lifecycle import GroupLifecycle
+    lifecycle = GroupLifecycle(store, settings.retention_days, settings.removed_group_days, notifier)
+    from app.services.manage import ManageService
+    manage = ManageService(store, website, notifier, settings.daily_group_limit, settings.removed_group_days)
+    website.manage = manage
+    return Container(settings, store, engine, auth, website, notifier, support, lifecycle, manage)
 
 
 @lru_cache(maxsize=1)

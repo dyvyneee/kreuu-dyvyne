@@ -343,6 +343,6 @@ def test_daily_group_limit(store):
     assert all(r.action == Action.CHAT for r in replies[:3])
     assert "today's limit" in replies[3].text
     assert replies[4] is None                                  # only warns once a day
-    assert "Decisions" in eng.receive(msg("A", "@KREUU what have we decided?", NOW + 10)).text \
-        or "No decisions" in eng.receive(msg("A", "@KREUU what have we decided?", NOW + 11)).text
+    assert "Decisions" in eng.receive(msg("B", "@KREUU what have we decided?", NOW + 10)).text \
+        or "No decisions" in eng.receive(msg("C", "@KREUU what have we decided?", NOW + 11)).text
     assert eng.receive(msg("A", "@KREUU question again?", NOW + 86400)).action == Action.CHAT  # new day

@@ -77,10 +77,31 @@ class KreuuBot(discord.Client):
             STATUS["discord_app_id"] = str(self.application_id)  # used for invite links
         log.info("KREUU online as %s in %d servers (AI: %s)", self.user, len(self.guilds), self.c.engine.provider.name)
         await self.change_presence(activity=discord.Activity(type=discord.ActivityType.listening, name="@KREUU"))
+        # Catch up on servers that removed KREUU while it was offline (and ones that re-added it).
+        try:
+            here = {f"discord:{g.id}" for g in self.guilds}
+            scheduled = {r["group_key"] for r in self.c.store.removed_groups()}
+            servers = {s["group_key"] for s in self.c.store.setups(2000)
+                       if s.get("status") == "connected" and str(s.get("group_key", "")).startswith("discord:")}
+            for key in servers:  # only servers connected through the website (never private chats)
+                if "#" not in key:
+                    if key in here:
+                        self.c.lifecycle.returned(key) if key in scheduled else None
+                    elif key not in scheduled:
+                        self.c.lifecycle.removed(key)
+        except Exception:
+            log.exception("removed-server catch-up")
+
+    async def on_guild_remove(self, guild: discord.Guild):
+        """Removed from a server: its data is deleted in 30 days unless KREUU is added back."""
+        from app.core.container import STATUS
+        STATUS["discord"] = f"online as {self.user} in {len(self.guilds)} server(s)"
+        self.c.lifecycle.removed(f"discord:{guild.id}", guild.name)
 
     async def on_guild_join(self, guild: discord.Guild):
         from app.core.container import STATUS
         STATUS["discord"] = f"online as {self.user} in {len(self.guilds)} server(s)"
+        self.c.lifecycle.returned(f"discord:{guild.id}")
         channel = guild.system_channel or next(
             (ch for ch in guild.text_channels if ch.permissions_for(guild.me).send_messages), None)
         if not channel:

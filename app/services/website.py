@@ -118,7 +118,12 @@ class WebsiteService:
         setup_id = self.store.create_setup(clean, platform=app)
         self._tell("setup", {"email": email, "group": group, "app": app, "personality": clean["persona"],
                              "name": clean["name"], "setup_code": setup_id})
-        return self.links(setup_id, app)
+        out = self.links(setup_id, app)
+        manage = getattr(self, "manage", None)
+        if manage:  # private link to the group's dashboard, kept by the browser
+            key = manage.new_key(setup_id)
+            out.update(manage_key=key, manage_url=manage.link(key))
+        return out
 
     def links(self, setup_id: str, app: str = "discord") -> dict:
         connect = f"{self.base}/connect/{setup_id}"
@@ -141,7 +146,8 @@ class WebsiteService:
 
     def telegram_link(self, setup_id: str) -> str:
         """Opens Telegram's 'choose a group' screen and adds KREUU with this setup."""
-        bot = self.settings.telegram_bot_username
+        from app.core.container import STATUS
+        bot = self.settings.telegram_bot_username or STATUS.get("telegram_username", "")
         if not bot:
             return f"{self.base}/connect/{setup_id}#telegram-not-configured"
         return f"https://t.me/{bot}?startgroup={setup_id}"

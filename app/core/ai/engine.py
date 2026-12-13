@@ -21,6 +21,8 @@ import re
 from dataclasses import replace
 from typing import Callable
 
+from app.core.ai import spam
+from app.core.ai.spam import SpamGuard
 from app.core.store.sql import SQLStore
 
 from datetime import datetime
@@ -66,8 +68,9 @@ class KreuuEngine:
                  on_connect: Callable[[str, str, str], GroupSettings] | None = None,
                  retention_days: int = 90, web_search: str = "", gemini_key: str = "", gemini_model: str = "",
                  doc_chars: int = 60000, live_web: bool = True, daily_group_limit: int = 0,
-                 reader_url: str = ""):
+                 reader_url: str = "", spam_user_per_min: int = 6, spam_group_per_min: int = 20):
         self.store = store
+        self.spam = SpamGuard(spam_user_per_min, spam_group_per_min)
         self.memory = LongMemory(store, self._complete, retention_days=retention_days,
                                  recent_window=max(context_messages, 40))
         self.web_search, self.gemini_key, self.gemini_model = web_search, gemini_key, gemini_model
@@ -114,6 +117,14 @@ class KreuuEngine:
         if msg.attachments and action in (Action.CHAT, Action.SUMMARISE, Action.RESEARCH):
             action = Action.READ
         settings = self.store.get_settings(msg.group_key)
+        verdict = self.spam.check(msg.group_key, msg.author_id, msg.text, at=float(msg.ts) if msg.ts else None)
+        if verdict == spam.DROP:
+            return None
+        if verdict == spam.WARN:
+            who = (msg.author_name or "").split()[0] if msg.author_name else ""
+            return Reply(f"⏳ Easy{', ' + who if who else ''}! That's a lot of requests in a short time. "
+                         "I'll answer again in about a minute, so nothing gets missed and KREUU stays fast "
+                         "for everyone.", Action.HELP, persona=settings.persona)
         if action not in FREE_ACTIONS:
             cost = 3 if action == Action.PANEL else 1
             if self._over_limit(msg, settings, cost):
