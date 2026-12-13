@@ -51,6 +51,8 @@ STUCK = re.compile(r"\b(idk|i don'?t know|not sure|confused|no idea|going (round
 LIVE_HINT = re.compile(r"\b(today|tonight|this (week|month|year)|latest|current(ly)?|right now|recent(ly)?|news|"
                        r"price|cost|rate|exchange|score|who won|won the|election|weather|stock|naira|dollar|"
                        r"20[2-3]\d|update)\b", re.I)
+FREE_ACTIONS = {Action.HELP, Action.LIST_DECISIONS, Action.FORGET, Action.PERSONA, Action.MODE,
+                Action.CONNECT, Action.BACKFILL}   # no AI call, so they never count towards the daily limit
 ONE_OFF_PERSONA = re.compile(r"\b(ask|as|from|let|hear from|what does|what would)\s+(the\s+)?(\w[\w' ]{2,20})", re.I)
 
 # How readily each talkativeness level speaks unprompted.
@@ -63,7 +65,8 @@ class KreuuEngine:
                  context_messages: int = 40, context_char_budget: int = 12000, max_tokens: int = 700,
                  on_connect: Callable[[str, str, str], GroupSettings] | None = None,
                  retention_days: int = 90, web_search: str = "", gemini_key: str = "", gemini_model: str = "",
-                 doc_chars: int = 60000, live_web: bool = True):
+                 doc_chars: int = 60000, live_web: bool = True, daily_group_limit: int = 0,
+                 reader_url: str = ""):
         self.store = store
         self.memory = LongMemory(store, self._complete, retention_days=retention_days,
                                  recent_window=max(context_messages, 40))
@@ -71,6 +74,8 @@ class KreuuEngine:
         self.doc_chars = doc_chars
         self.live_web = live_web
         self._since_maintain: dict[str, int] = {}
+        self.daily_group_limit = daily_group_limit   # AI replies per group per day (0 = unlimited)
+        self.reader_url = reader_url
         self.provider = provider
         self.bot_name = bot_name
         self.context_messages = context_messages
@@ -104,11 +109,15 @@ class KreuuEngine:
     def should_respond(self, msg: Message, reply_mode: str = "mention") -> bool:
         return not msg.is_bot and bool(msg.text.strip()) and (self.is_called(msg) or reply_mode == "always")
 
-    def respond(self, msg: Message, action: Action | None = None) -> Reply:
+    def respond(self, msg: Message, action: Action | None = None) -> Reply | None:
         action = action or classify(msg.text)
         if msg.attachments and action in (Action.CHAT, Action.SUMMARISE, Action.RESEARCH):
             action = Action.READ
         settings = self.store.get_settings(msg.group_key)
+        if action not in FREE_ACTIONS:
+            cost = 3 if action == Action.PANEL else 1
+            if self._over_limit(msg, settings, cost):
+                return self._limit_reply(msg, settings)
         persona = self._one_off_persona(msg.text, action) or personas.get(settings.persona)
         handler = {
             Action.HELP: self._help,
@@ -181,11 +190,15 @@ class KreuuEngine:
             cooldown, gap, need = TALK.get(persona.talkativeness, TALK["medium"])
         if gap_seconds < cooldown or len(since) < gap:
             return None
+        if self._over_limit(msg, settings, 2, peek=True):
+            return None  # out of today's budget: stay quiet rather than chime in
         score = self._chime_score(msg, since)
         if score < need:
             return None
         if settings.reply_mode != "always" and not self._gate_says_speak(msg, score):
+            self._spend(msg, settings, 1)  # the "should I speak?" check is an AI call too
             return None
+        self._spend(msg, settings, 2)
         reply = self._generate(msg, Action.CHIME_IN, persona)
         if reply.text == FALLBACK:
             return None  # never interrupt a group just to say we're broken
@@ -236,6 +249,36 @@ class KreuuEngine:
         if sources and text != FALLBACK:
             text += _source_list(sources)
         return Reply(text=text, action=action, persona=persona.key)
+
+    # ============================================================ daily usage limit
+    def _day(self, msg: Message, settings: GroupSettings) -> str:
+        return datetime.fromtimestamp(msg.ts, _zone(settings.timezone)).strftime("%Y-%m-%d")
+
+    def _spend(self, msg: Message, settings: GroupSettings, n: int) -> None:
+        if self.daily_group_limit:
+            self.store.add_usage(msg.group_key, self._day(msg, settings), n)
+
+    def _over_limit(self, msg: Message, settings: GroupSettings, cost: int, peek: bool = False) -> bool:
+        """True if this would go past today's AI budget for the group. Otherwise counts it (unless peek)."""
+        if not self.daily_group_limit:
+            return False
+        used, _ = self.store.usage(msg.group_key, self._day(msg, settings))
+        if used + cost > self.daily_group_limit:
+            return True
+        if not peek:
+            self.store.add_usage(msg.group_key, self._day(msg, settings), cost)
+        return False
+
+    def _limit_reply(self, msg: Message, settings: GroupSettings) -> Reply | None:
+        day = self._day(msg, settings)
+        _, warned = self.store.usage(msg.group_key, day)
+        if warned:
+            return None  # said it once today; don't keep repeating
+        self.store.mark_usage_warned(msg.group_key, day)
+        return Reply("I've reached today's limit of AI replies for this group, so I'm resting until midnight "
+                     f"({settings.timezone.split('/')[-1].replace('_', ' ')} time). KREUU is free while we build it, "
+                     "and the daily limit keeps it free for everyone. Simple commands like “@KREUU what have we "
+                     "decided?” still work.", Action.HELP, persona=settings.persona)
 
     # ============================================================ long memory
     def _catch_up(self, msg: Message, action: Action, persona: Persona) -> Reply:
@@ -329,7 +372,10 @@ class KreuuEngine:
         topic = re.sub(r"\b(any|the|latest|news|headlines?|breaking|updates?|on|about|what'?s|happening|going on|"
                        r"in|with|around|today|give us|tell us|me|us|please|current events|trending)\b", " ",
                        strip_mention(msg.text), flags=re.I)
+        topic = re.sub(r"\b(now|currently|right|at the moment|these days|this week|tonight)\b", " ", topic, flags=re.I)
         topic = re.sub(r"[?!.,]+", " ", topic).strip()
+        if re.fullmatch(r"(the\s+)?(world|globe|global|globally|worldwide|international|everywhere)?", topic.strip(), re.I):
+            topic = "world"
         lang = (s.language or "en")[:2].lower()
         try:
             if self.web_search == "gemini" and self.gemini_key:
@@ -383,7 +429,7 @@ class KreuuEngine:
                     break
         for url in urls[:3]:
             try:
-                page = web.read_url(url)
+                page = web.read_url(url, reader=self.reader_url)
             except web.WebError as exc:
                 problems.append(f"{url}: {exc}")
                 continue

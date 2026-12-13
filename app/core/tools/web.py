@@ -27,7 +27,11 @@ from dataclasses import dataclass, field
 from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 
-UA = "Mozilla/5.0 (compatible; KREUU/0.3; +https://kreuu.org)"
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/131.0 Safari/537.36 KREUU/0.4 (+https://kreuu.org)")
+BROWSER_HEADERS = {"accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf,*/*;q=0.8",
+                   "accept-language": "en-GB,en;q=0.9"}
+FULL_TEXT_MIN = 1500   # fewer readable characters than this = probably a preview, try the full-page reader
 MAX_BYTES = 3 * 1024 * 1024
 URL_RE = re.compile(r"https?://[^\s<>()\"']+[^\s<>()\"'.,;:!?)]", re.I)
 
@@ -95,7 +99,7 @@ def fetch(url: str, timeout: float = 15, max_bytes: int = MAX_BYTES, headers: di
     """Returns (final_url, content_type, body)."""
     if check:
         _check_host(url)
-    req = urllib.request.Request(url, headers={"user-agent": UA, "accept-language": "en,*;q=0.5", **(headers or {})})
+    req = urllib.request.Request(url, headers={"user-agent": UA, **BROWSER_HEADERS, **(headers or {})})
     try:
         with _opener.open(req, timeout=timeout) as resp:
             body = resp.read(max_bytes + 1)
@@ -161,15 +165,51 @@ class _TextExtractor(HTMLParser):
             self.main_parts.append(text)
 
 
+def _jsonld_body(raw: str) -> str:
+    """Many news sites put the full article in JSON-LD (articleBody) even when the HTML is thin."""
+    best = ""
+    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', raw, re.S | re.I):
+        try:
+            data = json.loads(block.strip())
+        except (json.JSONDecodeError, ValueError):
+            continue
+        stack = [data]
+        while stack:
+            item = stack.pop()
+            if isinstance(item, list):
+                stack.extend(item)
+            elif isinstance(item, dict):
+                body = item.get("articleBody") or item.get("text")
+                if isinstance(body, str) and len(body) > len(best):
+                    best = body
+                stack.extend(v for v in item.values() if isinstance(v, (dict, list)))
+    return _tidy(best)
+
+
+def _paragraphs(raw: str) -> str:
+    """All real paragraphs on the page, in order (catches articles not wrapped in <article>)."""
+    paras = []
+    for p in re.findall(r"<p[^>]*>(.*?)</p>", re.sub(r"<(script|style|nav|footer|header|aside)[^>]*>.*?</\1>", " ", raw,
+                                                         flags=re.S | re.I), re.S | re.I):
+        t = _tidy(re.sub(r"<[^>]+>", " ", p))
+        if len(t) >= 40:
+            paras.append(t)
+    return "\n\n".join(paras)
+
+
 def html_to_text(raw: str) -> tuple[str, str, str]:
-    """Returns (title, description, readable_text)."""
+    """Returns (title, description, readable_text): the longest good version of the page's text."""
     p = _TextExtractor()
     try:
         p.feed(raw)
     except Exception:
         pass
     main = _tidy("".join(p.main_parts))
-    text = main if len(main) > 400 else _tidy("".join(p.parts))
+    whole = _tidy("".join(p.parts))
+    candidates = [c for c in (_jsonld_body(raw), main, _paragraphs(raw)) if c]
+    text = max(candidates, key=len) if candidates else whole
+    if len(text) < 400:
+        text = whole
     return _tidy(p.title), _tidy(p.meta_desc), text
 
 
@@ -180,8 +220,45 @@ def _tidy(t: str) -> str:
     return t.strip()
 
 
-def read_url(url: str) -> Page:
-    """Open a link and return readable text (web pages, PDFs, Word files, plain text, images)."""
+def read_url(url: str, reader: str = "") -> Page:
+    """Open a link and return its FULL readable text (web pages, PDFs, Word files, plain text, images).
+
+    If the page blocks bots, builds itself with JavaScript, or only gives a short preview, and a
+    reader service is configured (default r.jina.ai, free), we ask the reader for the full text."""
+    try:
+        page = _read_direct(url)
+    except WebError as exc:
+        if reader and url.lower().startswith(("http://", "https://")):
+            _check_host(url)  # never let the reader be used to reach private addresses
+            via = _read_via_reader(url, reader)
+            if via:
+                return via
+        raise exc
+    if reader and page.kind == "web" and len(page.text) < FULL_TEXT_MIN:
+        via = _read_via_reader(url, reader)
+        if via and len(via.text) > len(page.text):
+            via.title = page.title or via.title
+            return via
+    return page
+
+
+def _read_via_reader(url: str, reader: str) -> Page | None:
+    try:
+        _, _, body = fetch(reader.rstrip("/") + "/" + url, check=False, timeout=30,
+                           headers={"accept": "text/plain", "x-return-format": "text"})
+    except WebError:
+        return None
+    text = body.decode("utf-8", errors="replace")
+    title = ""
+    m = re.search(r"^Title:\s*(.+)$", text, re.M)
+    if m:
+        title = m.group(1).strip()
+    text = re.sub(r"^(Title|URL Source|Published Time|Markdown Content):.*$", "", text, flags=re.M)
+    text = _tidy(text)
+    return Page(url, title or url, text, kind="web", extra={"via": "reader"}) if len(text) > 200 else None
+
+
+def _read_direct(url: str) -> Page:
     from app.core.tools import documents
     final, ctype, body = fetch(url)
     name = urllib.parse.unquote(urllib.parse.urlsplit(final).path.rsplit("/", 1)[-1]) or final
@@ -209,6 +286,14 @@ def news(query: str = "", lang: str = "en", country: str = "NG", limit: int = 8)
     """Live headlines from Google News (any topic, any language), BBC as a backup."""
     hl = f"{lang}-{country}" if lang == "en" else lang
     params = {"hl": hl, "gl": country, "ceid": f"{country}:{lang}"}
+    if query.strip().lower() in ("world", "the world", "global", "worldwide", "international"):
+        try:
+            items = _rss("https://news.google.com/rss/headlines/section/topic/WORLD?" + urllib.parse.urlencode(params), limit)
+            if items:
+                return items
+        except WebError:
+            pass
+        query = ""
     if query.strip():
         params["q"] = query.strip() + " when:7d"
         url = "https://news.google.com/rss/search?" + urllib.parse.urlencode(params)

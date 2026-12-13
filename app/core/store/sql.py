@@ -66,6 +66,9 @@ SCHEMA = [
         text TEXT NOT NULL, due_ts BIGINT NOT NULL, created_by TEXT NOT NULL DEFAULT '',
         sent INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS ix_reminders_due ON reminders (sent, due_ts)",
+    """CREATE TABLE IF NOT EXISTS usage (
+        group_key TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0,
+        warned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (group_key, day))""",
     """CREATE TABLE IF NOT EXISTS assistant_requests (
         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, task_type TEXT NOT NULL,
         prompt TEXT NOT NULL, response TEXT NOT NULL, created_at BIGINT NOT NULL)""",
@@ -368,6 +371,39 @@ class SQLStore:
 
     def signup_exists(self, kind: str, email: str) -> bool:
         return bool(self._rows("SELECT 1 FROM signups WHERE kind=? AND email=?", (kind, email.lower())))
+
+    # -- daily usage (AI replies per group per day) -----------------------------
+    def usage(self, group_key: str, day: str) -> tuple[int, bool]:
+        rows = self._rows("SELECT count, warned FROM usage WHERE group_key=? AND day=?", (group_key, day))
+        return (int(rows[0][0]), bool(rows[0][1])) if rows else (0, False)
+
+    def add_usage(self, group_key: str, day: str, n: int = 1) -> int:
+        self._exec("INSERT INTO usage (group_key, day, count, warned) VALUES (?,?,?,0) "
+                   "ON CONFLICT (group_key, day) DO UPDATE SET count=usage.count+excluded.count",
+                   (group_key, day, n))
+        return self.usage(group_key, day)[0]
+
+    def mark_usage_warned(self, group_key: str, day: str) -> None:
+        self._exec("UPDATE usage SET warned=1 WHERE group_key=? AND day=?", (group_key, day))
+
+    def usage_report(self, day: str) -> list[tuple[str, int]]:
+        return [(g, int(c)) for g, c in self._rows("SELECT group_key, count FROM usage WHERE day=? ORDER BY count DESC",
+                                                     (day,))]
+
+    def all_settings(self) -> list[dict]:
+        return [{"group_key": g, **json.loads(d), "updated_at": u} for g, d, u in
+                self._rows("SELECT group_key, data, updated_at FROM group_settings ORDER BY updated_at DESC")]
+
+    def setups(self, limit: int = 500) -> list[dict]:
+        return [{"id": i, **json.loads(d), "platform": p, "status": st, "group_key": g, "created_at": c}
+                for i, d, p, st, g, c in self._rows(
+                    "SELECT id, data, platform, status, group_key, created_at FROM setups ORDER BY created_at DESC LIMIT ?",
+                    (limit,))]
+
+    def users(self, limit: int = 500) -> list[dict]:
+        return [{"id": i, "email": e, "name": n, "preferences": json.loads(p or "{}"), "created_at": c}
+                for i, e, n, p, c in self._rows(
+                    "SELECT id, email, name, preferences, created_at FROM users ORDER BY created_at DESC LIMIT ?", (limit,))]
 
     # -- users (dashboard) ---------------------------------------------------
     def create_user(self, email: str, name: str, password_hash: str) -> str:

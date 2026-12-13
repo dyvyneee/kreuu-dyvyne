@@ -287,3 +287,62 @@ def test_language_and_time_awareness(store):
     eng.receive(msg("Amara", "@KREUU bawo ni, kini a n se loni?", NOW))
     system = spy.calls[-1]["system"]
     assert "Yoruba" in system and "Pidgin" in system and "Monday 07 December 2026" in system
+
+
+def test_world_news_uses_world_headlines(store, monkeypatch):
+    seen = []
+
+    def fake_fetch(url, **k):
+        seen.append(url)
+        return url, "application/rss+xml", RSS
+    monkeypatch.setattr(web, "fetch", fake_fetch)
+    eng = KreuuEngine(store, Spy())
+    r = eng.receive(msg("Amara", "@KREUU what's happening in the world now?", NOW))
+    assert r.action == Action.NEWS and "topic/WORLD" in seen[0] and "Sources:" in r.text
+
+
+ARTICLE_HTML = b"""<html><head><title>Big story</title>
+<script type="application/ld+json">{"@type":"NewsArticle","articleBody":"FULL ARTICLE: """ + b"The council approved the plan after a long debate. " * 60 + b""""}</script>
+</head><body><div id="app">Loading...</div><p>Short teaser only.</p></body></html>"""
+
+
+def test_reads_full_article_not_preview(store, monkeypatch):
+    monkeypatch.setattr(web, "fetch", lambda url, **k: (url, "text/html", ARTICLE_HTML))
+    page = web.read_url("https://example.com/story")
+    assert page.text.startswith("FULL ARTICLE") and len(page.text) > 2000
+
+
+def test_reader_fallback_for_thin_pages(monkeypatch):
+    calls = []
+
+    def fake_fetch(url, **k):
+        calls.append(url)
+        if url.startswith("https://r.jina.ai/"):
+            return url, "text/plain", ("Title: Real page\nURL Source: x\nMarkdown Content:\n" + "Full body text. " * 300).encode()
+        return url, "text/html", b"<html><title>App</title><body><div id=root></div><p>Enable JavaScript</p></body></html>"
+    monkeypatch.setattr(web, "fetch", fake_fetch)
+    monkeypatch.setattr(web, "_check_host", lambda url: None)
+    page = web.read_url("https://spa.example.com/post", reader="https://r.jina.ai/")
+    assert "Full body text" in page.text and len(page.text) > 3000 and page.extra.get("via") == "reader"
+    assert calls[-1] == "https://r.jina.ai/https://spa.example.com/post"
+
+
+def test_reader_fallback_when_site_blocks_bots(monkeypatch):
+    def fake_fetch(url, **k):
+        if url.startswith("https://r.jina.ai/"):
+            return url, "text/plain", ("Title: Blocked site\n" + "Readable text here. " * 100).encode()
+        raise web.WebError("The website answered with an error (403).")
+    monkeypatch.setattr(web, "fetch", fake_fetch)
+    monkeypatch.setattr(web, "_check_host", lambda url: None)
+    assert "Readable text" in web.read_url("https://blocked.example.com", reader="https://r.jina.ai/").text
+
+
+def test_daily_group_limit(store):
+    eng = KreuuEngine(store, Spy(), daily_group_limit=3)
+    replies = [eng.receive(msg("A", f"@KREUU question {i}?", NOW + i)) for i in range(5)]
+    assert all(r.action == Action.CHAT for r in replies[:3])
+    assert "today's limit" in replies[3].text
+    assert replies[4] is None                                  # only warns once a day
+    assert "Decisions" in eng.receive(msg("A", "@KREUU what have we decided?", NOW + 10)).text \
+        or "No decisions" in eng.receive(msg("A", "@KREUU what have we decided?", NOW + 11)).text
+    assert eng.receive(msg("A", "@KREUU question again?", NOW + 86400)).action == Action.CHAT  # new day

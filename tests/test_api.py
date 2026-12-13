@@ -42,6 +42,7 @@ def test_telegram_webhook_is_registered_on_startup(client, monkeypatch):
     )
     calls = []
     monkeypatch.setattr(adapter, "register_webhook", lambda *args: calls.append(args) or {"ok": True})
+    monkeypatch.setattr(adapter, "_call", lambda *args: {"ok": True, "result": {"username": "kreuu_bot"}})
 
     with client:
         pass

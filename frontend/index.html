@@ -598,6 +598,54 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 @media (max-width:900px){.s-grid{grid-template-columns:1fr}.s-steps ol{grid-template-columns:1fr}.s-title{max-width:none}}
 @media (max-width:640px){.s-portal{grid-template-columns:1fr;text-align:left}.s-portal-go{justify-self:start}.mode-pill{display:none}}
 @media (prefers-reduced-motion:reduce){.s-portal-bot{animation:none}}
+
+/* ===== In-development note ===== */
+.dev-note{display:flex;align-items:center;justify-content:center;gap:12px;background:#17162F;color:#E9E6FF;font-size:.88rem;padding:9px 48px 9px 18px;position:relative;text-align:center}
+.dev-note p{margin:0;max-width:960px}.dev-note b{color:#E2F7B5}.dev-note a{color:#B8F34A;font-weight:600}
+.dev-note button{position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:0;color:#C9C4F2;font-size:1rem;cursor:pointer;padding:6px 8px;border-radius:8px}
+.dev-note button:focus-visible{outline:2px solid #B8F34A}
+.dev-note[hidden]{display:none}
+
+/* ===== Telegram demo ===== */
+.tg-wrap{padding:8px 0 96px}
+.tg{max-width:560px;border-radius:24px;overflow:hidden;box-shadow:0 30px 70px -40px rgba(23,22,47,.55),0 0 0 1px #DDE6EE;background:#fff}
+.tg-head{display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff;border-bottom:1px solid #E7EDF2}
+.tg-head b{display:block;font-size:.98rem}.tg-head span{font-size:.8rem;color:#6E8597}
+.tg-ava{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#fff;background:linear-gradient(135deg,#6FC3F7,#2AABEE)}
+.tg-replay{margin-left:auto;font:inherit;font-size:.82rem;font-weight:600;color:#2A8BD0;background:#EEF6FD;border:0;border-radius:999px;padding:7px 12px;cursor:pointer}
+.tg-feed{list-style:none;margin:0;padding:16px 14px;min-height:420px;max-height:520px;overflow:auto;display:flex;flex-direction:column;gap:8px;
+  background:#C9DFC4 radial-gradient(circle at 20% 20%,rgba(255,255,255,.35) 0 2px,transparent 3px) 0 0/34px 34px}
+.tg-msg{max-width:82%;padding:8px 11px 6px;border-radius:14px;font-size:.92rem;line-height:1.45;background:#fff;box-shadow:0 1px 1px rgba(0,0,0,.08);align-self:flex-start;animation:tgIn .25s ease-out}
+.tg-msg b{display:block;font-size:.8rem;margin-bottom:2px}.tg-msg.me{align-self:flex-end;background:#EFFDDE}
+.tg-msg.bot{border:1px solid #D9CCFF}.tg-msg.bot b{color:#6A4CF5}
+.tg-sys{align-self:center;font-size:.78rem;color:#fff;background:rgba(40,60,50,.35);border-radius:999px;padding:4px 10px}
+.tg-typing{align-self:flex-start;font-size:.8rem;color:#4F6A55;font-style:italic}
+@keyframes tgIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.tg-input{padding:12px 16px;border-top:1px solid #E7EDF2;color:#9AA9B5;font-size:.9rem}
+@media (prefers-reduced-motion:reduce){.tg-msg{animation:none}}
+
+/* ===== Help chat ===== */
+.help-fab{position:fixed;right:18px;bottom:18px;z-index:60;display:inline-flex;align-items:center;gap:8px;font:600 .95rem var(--sans,inherit);
+  background:#17162F;color:#E2F7B5;border:0;border-radius:999px;padding:12px 18px;box-shadow:0 14px 34px -12px rgba(23,22,47,.6);cursor:pointer}
+.help-fab span{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#E2F7B5;color:#17162F;font-size:.85rem}
+.help-panel{position:fixed;right:18px;bottom:78px;z-index:61;width:min(380px,calc(100vw - 24px));height:min(540px,calc(100vh - 110px));display:flex;flex-direction:column;
+  background:#fff;border-radius:22px;box-shadow:0 30px 80px -30px rgba(23,22,47,.6),0 0 0 1px #E3F0D2;overflow:hidden}
+.help-panel[hidden]{display:none}
+.help-panel>*{margin:0}
+.help-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:#F4FBEA;border-bottom:1px solid #E3F0D2}
+.help-head b{display:block}.help-head span{font-size:.82rem;color:#5A6450}
+.help-head button{background:none;border:0;font-size:1rem;cursor:pointer;padding:6px 8px;border-radius:8px}
+.help-feed{list-style:none;margin:0;padding:14px;flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.help-feed li{max-width:88%;padding:9px 12px;border-radius:14px;font-size:.92rem;line-height:1.5;white-space:pre-wrap}
+.help-feed .bot{background:#F4FBEA;align-self:flex-start}.help-feed .me{background:#17162F;color:#fff;align-self:flex-end}
+.help-feed .esc{background:#FFF4E5;color:#7A4A00;align-self:stretch;max-width:none}
+.help-form{display:flex;gap:8px;padding:10px;border-top:1px solid #E3F0D2}
+.help-form textarea{flex:1;font:inherit;resize:none;border:1.5px solid #DCE6CF;border-radius:12px;padding:10px;max-height:120px}
+.help-form button{font:inherit;font-weight:600;background:#17162F;color:#E2F7B5;border:0;border-radius:12px;padding:0 14px;cursor:pointer}
+.help-form button:disabled{opacity:.5}
+.help-fine{margin:0;padding:0 14px 12px;font-size:.78rem;color:#6B7462}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media (max-width:640px){.help-fab{right:12px;bottom:12px;padding:11px 15px}.help-panel{right:12px;bottom:68px}}
 </style>
 <style>
 /* ===== Demo: simulated chat app (night theme) ===== */
@@ -815,12 +863,13 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
     <button class="menu-btn" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="mobilePanel"><span></span><span></span><span></span></button>
   </div>
   <div class="mobile-panel" id="mobilePanel">
-    <a href="#/">Home</a><a href="#/world" data-mode="world">✦ Full experience</a><a href="#/quick">Just the point</a><a href="#/why">Why KREUU</a><a href="#/platform">Platform</a><a href="#/demo">Demo</a><a href="#/faq">FAQ</a><a href="#/about">About</a><a href="#/join">Join the waitlist</a><a href="#/sign-in">Sign in</a>
+    <a href="#/">Home</a><a href="#/world" data-mode="world">✦ Full experience</a><a href="#/start" data-mode="simple">Simple version</a><a href="#/why">Why KREUU</a><a href="#/platform">Platform</a><a href="#/demo">Demo</a><a href="#/faq">FAQ</a><a href="#/about">About</a><a href="#/join">Join the waitlist</a><a href="#/sign-in">Sign in</a>
     <a class="btn btn-primary" href="#/get-started">Get started</a>
   </div>
 </header>
 
 <main id="main">
+<div class="dev-note" id="devNote" role="note"><p><b>KREUU is still being developed.</b> Everything is free for now, many more features are on the way, and we appreciate every suggestion and piece of feedback. <a href="#/join?form=feedback">Share yours</a></p><button type="button" id="devNoteClose" aria-label="Hide this note">✕</button></div>
 
 <!-- ================= HOME ================= -->
 <div class="page" data-page="home">
@@ -843,7 +892,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
     <div class="pd-hint" aria-hidden="true"><span class="spark twinkle" style="position:relative;color:#B8F34A;width:10px;height:10px"></span>Give KREUU a swing</div>
     <nav class="doors" aria-label="Choose how to explore KREUU">
       <a class="door sky" href="#manifesto"><b>Take the full journey</b><span>See the world KREUU lives in</span><span class="go">Begin the journey</span></a>
-      <a class="door earth" href="#/quick"><b>Wanna go straight to the point?</b><span>KREUU in 60 seconds</span><span class="go">Show me the point</span></a>
+      <a class="door earth" href="#/start" data-mode="simple"><b>Prefer the simple version?</b><span>Add KREUU in about 20 seconds</span><span class="go">Show me the simple version</span></a>
     </nav>
     <div class="pd-foot">
       <span class="pd-pill">The AI teammate for the group chats where ideas begin</span>
@@ -894,7 +943,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         <p class="lede" style="margin-top:22px">Set KREUU up once on our website, then add it to the chat your group already lives in. Same memory, same personality, whichever app you talk in.</p>
         <div class="travel" aria-label="Where KREUU works">
           <span class="chip live"><span class="d"></span>Discord, live now</span>
-          <span class="chip"><span class="d"></span>Telegram, next</span>
+          <span class="chip"><span class="d"></span>Telegram, live now</span>
           <span class="chip"><span class="d"></span>Slack, planned</span>
           <span class="chip"><span class="d"></span>WhatsApp, when Meta’s rules allow</span>
         </div>
@@ -908,7 +957,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
             <tr><th scope="row">Copilot group chat</th><td>Lived inside Microsoft’s Copilot app. Retired for consumers from 18 August 2026.</td></tr>
             <tr><th scope="row">Meta AI</th><td>Joins groups, but only inside Meta’s own apps, and only in some countries.</td></tr>
             <tr><th scope="row">Poe, Snapchat, Character.AI and others</th><td>Group chats inside their own apps. Your group has to move there first.</td></tr>
-            <tr class="us"><th scope="row">KREUU</th><td>Comes to the chat your group already uses, shaped by your group, and keeps your decisions. Discord today, more apps as we build them. <span class="muted">Powered by Claude.</span></td></tr>
+            <tr class="us"><th scope="row">KREUU</th><td>Comes to the chat your group already uses, shaped by your group, and keeps your decisions. Live on Discord and Telegram today, with more platforms on the way.</td></tr>
           </tbody>
         </table>
         <p class="demo-note">Checked December 2026. Sources are listed in our essay, <a href="#/insights/beyond-the-chatbot">Beyond the chatbot</a>.</p>
@@ -963,8 +1012,8 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
       </div>
       <ol>
         <li><div><h3>Shape your KREUU here</h3><p>Tell us about your group, then choose how KREUU should speak, when it should step in and what it should remember.</p></div></li>
-        <li><div><h3>Get your private link</h3><p>We create a link for the app you chose. Today, that’s Discord.</p></div></li>
-        <li><div><h3>Meet KREUU, then invite it in</h3><p>Your link opens a private chat with KREUU inside the app. It says hello, confirms your settings and shows you how to add it to your group.</p></div></li>
+        <li><div><h3>Get your private link</h3><p>We create a link for the app you chose: Discord or Telegram.</p></div></li>
+        <li><div><h3>Add KREUU to your group</h3><p>Your link opens your chat app and asks which group to add KREUU to. KREUU says hello, tells everyone it’s a bot, and uses the settings you chose.</p></div></li>
         <li><div><h3>Mention @KREUU</h3><p>From then on, anyone in the group can call on it, and it starts keeping your decisions.</p></div></li>
       </ol>
     </div>
@@ -1018,7 +1067,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         <figure class="review-card" style="margin:0">
           <p class="about-line">On the website</p>
           <blockquote>“The swinging KREUU invites you to play before you’ve read a word, and the demo walks you through the whole journey, from setup to a live group chat, without a single slide. It’s a product site that explains itself by letting you use it.”</blockquote>
-          <figcaption class="by"><span class="av" style="background:#EEEAFF;color:var(--violet-ink)">C</span><span><b>Claude</b><small>AI model by Anthropic, reviewing kreuu’s website, December 2026</small></span></figcaption>
+          <figcaption class="by"><span class="av" style="background:#EEEAFF;color:var(--violet-ink)">C</span><span><b>Claude</b><small>AI model by Anthropic, reviewing KREUU’s website, December 2026</small></span></figcaption>
         </figure>
         <figure class="review-card dark night" style="margin:0">
           <div class="stars" aria-hidden="true"></div>
@@ -1026,7 +1075,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
           <blockquote>“‘Teams don’t lose messages, they lose decisions’ names a problem every group chat has. With ChatGPT winding down its group chats and the big assistants tied to their own apps, a group-owned AI teammate that travels across apps has a real opening. If KREUU delivers that memory with real privacy, it could change how groups work with AI.”</blockquote>
           <figcaption class="by"><span class="av" style="background:var(--ai-grad);color:#fff">C</span><span><b>Claude</b><small>AI model by Anthropic, reviewing the KREUU concept, December 2026</small></span></figcaption>
         </figure>
-        <div class="review-slot"><span>Tried KREUU, or judged it? Your review belongs here.</span><a class="btn btn-primary btn-small" href="#/demo">Try the demo</a></div>
+        <div class="review-slot"><span>How was your experience? Send us a review of the KREUU website and of using KREUU, so we can keep improving.</span><a class="btn btn-primary btn-small" href="#/join?form=feedback">Send a review</a></div>
       </div>
     </div>
   </section>
@@ -1044,7 +1093,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         </svg>
         <p class="kicker">Ready when your group is</p>
         <h2 class="display">Your group already has the ideas. Give them a memory.</h2>
-        <p class="lede">Set up KREUU in about two minutes, then watch it join a group chat in our demo.</p>
+        <p class="lede">Set up KREUU in about 20 seconds, or watch it join a group chat in our demo first.</p>
         <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:30px"><a class="btn btn-lime" href="#/get-started">Get started</a><a class="btn btn-ghost-night" href="#/join">Join the waitlist</a></div>
       </div>
     </div>
@@ -1087,7 +1136,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
       <h2>Bring the AI to the group</h2>
       <div class="body">
         <p>The big platforms have tried putting AI in group chats, each inside its own app. ChatGPT tried group chats as a pilot and has since begun retiring them. Meta AI lives inside Meta’s apps. Copilot lives inside Microsoft Teams. Microsoft retired its consumer Copilot group chat too. Poe, Snapchat and others run group chats inside their own apps. Each one asks your group to be in their place.</p>
-        <p>KREUU starts from the opposite idea. You shape it once on our website and add it to the chat your group already uses. Your group’s memory and settings belong to your group, not to whichever app you happen to be talking in. Today that means Discord, and we’re building towards the rest.</p>
+        <p>KREUU starts from the opposite idea. You shape it once on our website and add it to the chat your group already uses. Your group’s memory and settings belong to your group, not to whichever app you happen to be talking in. Today that means Discord and Telegram, and we’re working on bringing KREUU to group chats on other platforms too.</p>
       </div>
     </div>
 
@@ -1103,7 +1152,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
       <h2>Many minds, one voice</h2>
       <div class="body">
         <p>Different AI models have different strengths. Over time, KREUU will let one model draft an answer while another checks it, so your group receives one reply that has already been questioned. The group talks to one participant; the cross-checking happens behind it.</p>
-        <p>The first version runs on one model, Claude, and focuses on getting context and decisions right.</p>
+        <p>Today KREUU runs on one model at a time and focuses on getting context and decisions right.</p>
       </div>
     </div>
 
@@ -1118,7 +1167,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
     <div class="essay" style="border-bottom:1px solid var(--rule);margin-bottom:104px">
       <h2>Where we are today</h2>
       <div class="body">
-        <p>We’re a student team at Miva Open University building the first version now: one AI participant in a Discord group that understands the conversation, answers when mentioned, and keeps a private record of each group’s decisions.</p>
+        <p>We’re a student team at Miva Open University building the first version now: one AI participant in Discord and Telegram groups that understands the conversation, answers when mentioned, and keeps a private record of each group’s decisions.</p>
         <p style="margin-top:20px"><a class="btn btn-primary" href="#/demo">See it join a group chat</a></p>
       </div>
     </div>
@@ -1141,9 +1190,9 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
           <rect x="20" y="40" width="210" height="280" rx="26" fill="#1B1A40" stroke="#34326B"/>
           <text x="44" y="78" font-size="17" font-weight="650" fill="#F3F1FF">Where people talk</text>
           <rect x="44" y="100" width="162" height="44" rx="12" fill="#B8F34A"/><text x="62" y="127" font-size="14" fill="#17162F" font-weight="600">Discord, live</text>
-          <rect x="44" y="156" width="162" height="44" rx="12" fill="#26245A"/><text x="62" y="183" font-size="14" fill="#F3F1FF">Telegram, next</text>
+          <rect x="44" y="156" width="162" height="44" rx="12" fill="#26245A"/><text x="62" y="183" font-size="14" fill="#F3F1FF">Telegram, live now</text>
           <rect x="44" y="212" width="162" height="44" rx="12" fill="#26245A"/><text x="62" y="239" font-size="14" fill="#F3F1FF">Messenger, later</text>
-          <text x="44" y="292" font-size="12" fill="#B9B6D9">Slack and WhatsApp planned</text>
+          <text x="44" y="292" font-size="12" fill="#B9B6D9">More platforms coming</text>
           <path d="M230 180 H330" stroke="#35C8FF" stroke-width="2.5"/>
           <rect x="330" y="110" width="200" height="140" rx="26" fill="#26245A"/>
           <text x="354" y="148" font-size="17" font-weight="650" fill="#F3F1FF">KREUU Connect</text>
@@ -1165,9 +1214,9 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
           <path d="M920 180 H1000" stroke="#D94BFF" stroke-width="2.5"/>
           <rect x="1000" y="100" width="180" height="160" rx="26" fill="#26245A"/>
           <text x="1024" y="138" font-size="17" font-weight="650" fill="#F3F1FF">AI models</text>
-          <text x="1024" y="168" font-size="13.5" fill="#F3F1FF">Claude, first</text>
-          <text x="1024" y="192" font-size="13.5" fill="#B9B6D9">GPT, Gemini</text>
-          <text x="1024" y="212" font-size="13.5" fill="#B9B6D9">and others later</text>
+          <text x="1024" y="168" font-size="13.5" fill="#F3F1FF">Gemini and Claude</text>
+          <text x="1024" y="192" font-size="13.5" fill="#B9B6D9">GPT and others</text>
+          <text x="1024" y="212" font-size="13.5" fill="#B9B6D9">as we grow</text>
         </g>
       </svg>
     </div>
@@ -1193,9 +1242,9 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         <table class="int-table">
           <thead><tr><th scope="col">App</th><th scope="col">Status</th><th scope="col">Notes</th></tr></thead>
           <tbody>
-            <tr><td>Discord</td><td><span class="status now">Live prototype</span></td><td>KREUU joins your server, answers when mentioned and keeps your decisions.</td></tr>
-            <tr><td>Telegram</td><td><span class="status next">Next</span></td><td>Bots can be added to groups through Telegram’s official Bot API.</td></tr>
-            <tr><td>Slack</td><td><span class="status later">Planned</span></td><td>For teams that already work in Slack.</td></tr>
+            <tr><td>Discord</td><td><span class="status now">Live (beta)</span></td><td>KREUU joins your server, announces itself, answers when mentioned and keeps your decisions.</td></tr>
+            <tr><td>Telegram</td><td><span class="status now">Live (beta)</span></td><td>KREUU joins your group through Telegram’s official Bot API and announces itself when added.</td></tr>
+            <tr><td>Slack and others</td><td><span class="status later">In progress</span></td><td>We’re working on bringing KREUU to group chats on other platforms.</td></tr>
             <tr><td>WhatsApp</td><td><span class="status later">Waiting</span></td><td>Meta currently restricts general-purpose AI assistants on its business platform. We’ll only connect through official, allowed routes.</td></tr>
           </tbody>
         </table>
@@ -1352,7 +1401,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 
     <div class="essay" style="border-bottom:1px solid var(--rule);margin:56px 0 104px">
       <h2>Where we are</h2>
-      <div class="body"><p>Prototype stage. KREUU Core runs on Claude inside a Discord group, with each group’s memory kept apart. Everything on this site marked “Demo” uses sample data.</p><p style="margin-top:18px"><a class="btn btn-primary" href="#/get-started">Set up KREUU for your group</a></p></div>
+      <div class="body"><p>Beta. KREUU runs in Discord and Telegram groups, with each group’s memory kept apart. Everything on this site marked “Demo” uses sample data.</p><p style="margin-top:18px"><a class="btn btn-primary" href="#/get-started">Set up KREUU for your group</a></p></div>
     </div>
   </div>
 </div>
@@ -1487,14 +1536,14 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
     </header>
     <div class="faq" style="padding-bottom:104px">
       <details open><summary>What is KREUU?</summary><p>KREUU is an AI teammate you add to your group chat. Anyone in the group can mention @KREUU to ask a question, catch up on what they missed, or get a plan challenged. It also keeps a record of what your group decided, who decided it and what it replaced.</p></details>
-      <details><summary>Which apps does KREUU work on?</summary><p>Discord today, as a working prototype. Telegram is next, and Slack is planned. WhatsApp will follow only through official routes Meta allows; its current business terms restrict general-purpose AI assistants.</p></details>
-      <details><summary>How do I add KREUU to my group?</summary><p>Set it up on this website, then open the private link we create for you. It starts a chat with KREUU inside your app, where KREUU confirms your settings and shows you how to add it to your group.</p></details>
+      <details><summary>Which apps does KREUU work on?</summary><p>KREUU is live on Discord and Telegram. We’re working on bringing it to group chats on other platforms. WhatsApp will only follow through official routes Meta allows, because its current business terms restrict general-purpose AI assistants.</p></details>
+      <details><summary>How do I add KREUU to my group?</summary><p>On our homepage, pick Discord or Telegram, name your group, choose a personality and tap “Get my KREUU link”. The link opens your app and asks which group to add KREUU to. When KREUU joins, it announces that it’s a bot so everyone knows it’s there.</p></details>
       <details><summary>Can KREUU read all our messages?</summary><p>KREUU reads messages in the channels you allow, so its answers fit your conversation. It only replies the way your group chose, for example only when someone mentions it. Group admins can remove it at any time.</p></details>
       <details><summary>Could another group see our information?</summary><p>No. Each group’s history and memory are kept apart by the system and its database, not just by instructions to the AI. A request from one group never loads another group’s messages.</p></details>
-      <details><summary>What does KREUU remember?</summary><p>If memory is on, KREUU keeps your group’s decisions and action points so anyone can find them later. Group admins can ask it to forget, or switch memory off completely.</p></details>
-      <details><summary>Which AI powers KREUU?</summary><p>The first version runs on Claude, made by Anthropic. Later, KREUU may let different models draft and check answers before one reply reaches your group.</p></details>
+      <details><summary>What does KREUU remember?</summary><p>If memory is on, KREUU remembers up to 90 days of your group’s conversation, plus the decisions, action points and documents shared, so anyone can find them later. Group admins can ask it to forget, or switch memory off completely.</p></details>
+      <details><summary>Which AI powers KREUU?</summary><p>KREUU is built to work with several AI models, including Google’s Gemini and Anthropic’s Claude. The current version runs on Gemini. Later, KREUU may let different models draft and check answers before one reply reaches your group.</p></details>
       <details><summary>How is KREUU different from Meta AI, Poe or ChatGPT group chats?</summary><p>Those assistants live inside one company’s app, and ChatGPT and Microsoft Copilot have retired their consumer group chats. KREUU is set up once by your group and comes to the chat you already use, with your settings and your decisions travelling with it.</p></details>
-      <details><summary>How much does KREUU cost?</summary><p>We haven’t announced pricing yet. Join the waitlist and you’ll hear first.</p></details>
+      <details><summary>How much does KREUU cost?</summary><p>KREUU is free while we build it. To keep it free for everyone, each group has a daily limit of AI replies that resets at midnight. If we ever introduce paid plans, we’ll tell you well in advance.</p></details>
       <details><summary>Who builds KREUU?</summary><p>A team of students at Miva Open University in Nigeria, building for the Claude Builders Club. Meet them on our <a href="#/about">About page</a>.</p></details>
     </div>
   </div>
@@ -1519,7 +1568,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         <div class="seg" role="tablist" aria-label="Choose a form">
           <button role="tab" id="seg-waitlist" aria-selected="true" aria-controls="form-waitlist">Join the waitlist</button>
           <button role="tab" id="seg-partner" aria-selected="false" aria-controls="form-partner" tabindex="-1">Partner with us</button>
-          <button role="tab" id="seg-feedback" aria-selected="false" aria-controls="form-feedback" tabindex="-1">Share a suggestion</button>
+          <button role="tab" id="seg-feedback" aria-selected="false" aria-controls="form-feedback" tabindex="-1">Review or suggestion</button>
         </div>
 
         <form id="form-waitlist" class="kform" data-kind="waitlist" role="tabpanel" aria-labelledby="seg-waitlist" novalidate>
@@ -1543,10 +1592,11 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         </form>
 
         <form id="form-feedback" class="kform" data-kind="feedback" role="tabpanel" aria-labelledby="seg-feedback" hidden novalidate>
-          <div class="field"><label for="f-msg">Your suggestion</label><textarea class="input" id="f-msg" name="message" rows="5" required minlength="5" placeholder="What should KREUU do, change or never do?"></textarea><div class="error" aria-live="polite"></div></div>
+          <div class="field"><label for="f-rating">How would you rate KREUU so far? <span class="muted" style="font-weight:400">(optional)</span></label><select class="input select" id="f-rating" name="rating"><option value="">Choose a rating</option><option value="5">★★★★★ Loved it</option><option value="4">★★★★ Really good</option><option value="3">★★★ Okay</option><option value="2">★★ Needs work</option><option value="1">★ Didn’t work for me</option></select></div>
+          <div class="field"><label for="f-msg">Your review or suggestion</label><textarea class="input" id="f-msg" name="message" rows="5" required minlength="5" placeholder="How was the KREUU website? How was using KREUU in your group? What should we improve or add?"></textarea><div class="error" aria-live="polite"></div></div>
           <div class="field"><label for="f-name">Name <span class="muted" style="font-weight:400">(optional)</span></label><input class="input" id="f-name" name="name" autocomplete="name"><div class="error"></div></div>
           <div class="field"><label for="f-email">Email <span class="muted" style="font-weight:400">(optional, if you’d like a reply)</span></label><input class="input" id="f-email" name="email" type="email" autocomplete="email"><div class="error" aria-live="polite"></div></div>
-          <button class="btn btn-primary" type="submit">Send suggestion</button>
+          <button class="btn btn-primary" type="submit">Send feedback</button>
         </form>
 
         <div class="success" id="joinOk" role="status"></div>
@@ -1559,14 +1609,14 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 <div class="page" data-page="privacy">
   <div class="wrap legal">
     <header class="page-head" style="padding-bottom:20px"><p class="kicker">Legal</p><h1 class="display">Privacy Policy</h1><p class="muted" style="margin-top:14px">Last updated 7 December 2026</p></header>
-    <p class="draft">Draft for review by our IP legal adviser before launch. KREUU is a student prototype.</p>
+    <p class="draft">We’re updating this page. Our Safety & Privacy lead is reviewing it, and the updated version will appear here soon. KREUU is still being developed.</p>
     <h2>Who we are</h2><p>KREUU is built by a student team at Miva Open University, Nigeria. In this policy, “we” means the KREUU team. You can reach us at <a data-email href="#"></a>.</p>
     <h2>What we collect</h2>
     <ul><li><b>Forms on this website:</b> your name, email and anything you choose to tell us when you join the waitlist, ask to partner with us or send a suggestion.</li>
     <li><b>Setting up KREUU:</b> your name, email, chosen chat app, group name and the settings you pick for KREUU.</li>
     <li><b>In groups where KREUU is added:</b> messages in the channels your group allows, so KREUU can understand the conversation and reply; and, if memory is on, the decisions and action points it keeps for that group.</li></ul>
     <h2>How we use it</h2><p>To run KREUU for your group, to reply to you, to tell you about the launch if you asked us to, and to improve the product. We don’t sell your personal information.</p>
-    <h2>Who else processes it</h2><p>To write its replies, KREUU sends the relevant conversation to its AI provider, Anthropic. Chat apps such as Discord have their own privacy policies, which apply when you use them. We store your data with hosting providers that keep it secure on our behalf.</p>
+    <h2>Who else processes it</h2><p>To write its replies, KREUU sends the relevant conversation to its AI provider (currently Google Gemini; KREUU can also use Anthropic’s Claude). Chat apps such as Discord and Telegram have their own privacy policies, which apply when you use them. We store your data with hosting providers that keep it secure on our behalf.</p>
     <h2>Each group’s data stays in that group</h2><p>Messages and memory from one group are never used to answer another group. This separation is enforced by our system and database.</p>
     <h2>How long we keep it</h2><p>Waitlist and contact details are kept until you ask us to delete them or the waitlist closes. Group memory is kept while KREUU is in your group, and deleted when an admin asks KREUU to forget or removes it.</p>
     <h2>Your rights</h2><p>Under the Nigeria Data Protection Act 2023, you can ask to access, correct or delete your personal data, and withdraw your consent at any time. Email <a data-email href="#"></a> and we’ll respond as quickly as we can.</p>
@@ -1579,13 +1629,13 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 <div class="page" data-page="terms">
   <div class="wrap legal">
     <header class="page-head" style="padding-bottom:20px"><p class="kicker">Legal</p><h1 class="display">Terms of Use</h1><p class="muted" style="margin-top:14px">Last updated 7 December 2026</p></header>
-    <p class="draft">Draft for review by our IP legal adviser before launch. KREUU is a student prototype.</p>
+    <p class="draft">We’re updating this page. Our Safety & Privacy lead is reviewing it, and the updated version will appear here soon. KREUU is still being developed.</p>
     <h2>Using KREUU</h2><p>By using this website or adding KREUU to a group, you agree to these terms. If you add KREUU to a group, you confirm you’re allowed to do so and that the group knows KREUU is there.</p>
     <h2>A prototype</h2><p>KREUU is in active development. Features may change, pause or stop, and the service is provided as it is, without guarantees of availability.</p>
     <h2>AI can be wrong</h2><p>KREUU’s answers, summaries and recorded decisions are generated by AI and can contain mistakes. Check anything important before you rely on it. Your group stays responsible for its decisions.</p>
     <h2>Fair use</h2><p>Don’t use KREUU to break the law, harass people, send spam, share content you don’t have rights to, or try to access another group’s information or get around our safeguards.</p>
     <h2>Your content</h2><p>What your group writes stays yours. You give us permission to process it only to run KREUU for your group, as described in our <a href="#/privacy">Privacy Policy</a>.</p>
-    <h2>Other platforms</h2><p>When you use KREUU inside Discord or another app, that app’s own terms also apply.</p>
+    <h2>Other platforms</h2><p>When you use KREUU inside Discord, Telegram or another app, that app’s own terms also apply.</p>
     <h2>Ending use</h2><p>You can remove KREUU from your group at any time. We may suspend access if these terms are broken.</p>
     <h2>Responsibility</h2><p>To the extent the law allows, the KREUU team isn’t liable for losses that come from using the prototype.</p>
     <h2>Governing law</h2><p>These terms are governed by the laws of the Federal Republic of Nigeria.</p>
@@ -1608,7 +1658,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
     <div class="demo-intro">
       <p class="kicker">Demo</p>
       <h1 class="display" style="font-size:clamp(2.3rem,5vw,4rem);max-width:18ch">Watch KREUU join a group chat.</h1>
-      <p class="lede" style="margin-top:18px" id="demoLede">Your private link opens a chat with KREUU inside Discord. Meet it, add it to your group, then mention @KREUU and see what it keeps.</p>
+      <p class="lede" style="margin-top:18px" id="demoLede">This is what happens after setup. Watch KREUU in Discord first, then in Telegram below: add it to your group, mention @KREUU and see what it keeps.</p>
       <ol class="demo-steps" id="demoSteps" aria-label="Demo progress">
         <li data-s="1"><span class="n">1</span>Meet KREUU</li>
         <li data-s="2"><span class="n">2</span>Add it to your group</li>
@@ -1672,7 +1722,18 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         </div>
       </div>
     </div>
-    <p class="demo-note" style="margin-bottom:104px">Everything in this window is simulated with sample data: no real Discord account, AI or link is used. The real prototype runs on Discord with Claude. <a href="#/get-started">Change your setup</a></p>
+    <p class="demo-note" style="margin-bottom:56px">Everything in this window is simulated with sample data: no real Discord account, AI or link is used. The real KREUU runs in Discord and Telegram groups. <a href="#/get-started">Change your setup</a></p>
+    <section class="tg-wrap" aria-labelledby="tgTitle">
+      <p class="kicker">Also live</p>
+      <h2 class="display" id="tgTitle" style="font-size:clamp(1.8rem,3.6vw,2.6rem);margin:0 0 10px">And in Telegram.</h2>
+      <p class="lede" style="margin:0 0 24px">Add KREUU to a Telegram group and it introduces itself as a bot, spots decisions, and answers in your group's language.</p>
+      <div class="tg" id="tgDemo">
+        <div class="tg-head"><span class="tg-ava" aria-hidden="true">FY</span><div><b>Final year crew</b><span>4 members, 1 bot</span></div><button class="tg-replay" type="button" id="tgReplay">Replay</button></div>
+        <ol class="tg-feed" id="tgFeed" aria-live="polite"></ol>
+        <div class="tg-input" aria-hidden="true"><span>Message</span></div>
+      </div>
+      <p class="demo-note">Simulated with sample data. KREUU is live on Discord and Telegram, and we're working on bringing it to group chats on other platforms.</p>
+    </section>
   </div>
 </div>
 
@@ -1686,15 +1747,23 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
         <a class="logo-link" href="#/" aria-label="KREUU home"><svg class="logo-svg" viewBox="32 32 386 172" style="color:#F3F1FF;--u1:#A57BFF;height:48px"><use href="#kreuu-logo"/></svg></a>
         <p style="margin-top:14px;max-width:34ch;color:var(--night-muted)">Teams don’t lose messages. They lose decisions.</p>
       </div>
-      <div><h4>Product</h4><ul><li><a href="#/quick">Just the point</a></li><li><a href="#/platform">Platform</a></li><li><a href="#/demo">Demo</a></li><li><a href="#/get-started">Get started</a></li><li><a href="#/faq">FAQ</a></li></ul></div>
-      <div><h4>Get involved</h4><ul><li><a href="#/join">Join the waitlist</a></li><li><a href="#/join?form=partner">Partner with us</a></li><li><a href="#/join?form=feedback">Share a suggestion</a></li><li><a data-email href="#"></a></li></ul></div>
+      <div><h4>Product</h4><ul><li><a href="#/start" data-mode="simple">Simple version</a></li><li><a href="#/platform">Platform</a></li><li><a href="#/demo">Demo</a></li><li><a href="#/get-started">Get started</a></li><li><a href="#/faq">FAQ</a></li></ul></div>
+      <div><h4>Get involved</h4><ul><li><a href="#/join">Join the waitlist</a></li><li><a href="#/join?form=partner">Partner with us</a></li><li><a href="#/join?form=feedback">Send a review or suggestion</a></li><li><a data-email href="#"></a></li></ul></div>
       <div><h4>Company</h4><ul><li><a href="#/about">About</a></li><li><a href="#/why">Why KREUU</a></li><li><a href="#/insights">Insights</a></li><li><a href="#/privacy">Privacy</a></li><li><a href="#/terms">Terms</a></li></ul></div>
     </div>
-    <p class="foot-note">KREUU is a prototype built by students of Miva Open University for the Claude Builders Club, 2026. Powered by Claude. Areas marked “Demo” use sample data.</p>
+    <p class="foot-note">KREUU is still being developed by students of Miva Open University for the Claude Builders Club, 2026. Everything is free for now, and we appreciate every suggestion and piece of feedback. Areas marked “Demo” use sample data.</p>
   </div>
 </footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<button class="help-fab" id="helpFab" type="button" aria-expanded="false" aria-controls="helpPanel"><span aria-hidden="true">?</span> Help</button>
+<div class="help-panel" id="helpPanel" role="dialog" aria-label="KREUU help chat" hidden>
+  <div class="help-head"><div><b>KREUU Support</b><span>Ask anything about KREUU</span></div><button type="button" id="helpClose" aria-label="Close help chat">✕</button></div>
+  <ol class="help-feed" id="helpFeed" aria-live="polite"></ol>
+  <form class="help-form" id="helpForm"><label class="sr" for="helpInput">Your question</label>
+    <textarea id="helpInput" rows="1" maxlength="2000" placeholder="Ask a question…"></textarea><button type="submit">Send</button></form>
+  <p class="help-fine">Complaints or account issues? Email <a href="mailto:hello@kreuu.org">hello@kreuu.org</a></p>
+</div>
 
 
 <script>
@@ -1717,7 +1786,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
    ===================================================================== */
 window.KREUU_CONFIG = {
   API_BASE: '',
-  CONTACT_EMAIL: 'dyvyddiva@gmail.com'
+  CONTACT_EMAIL: 'hello@kreuu.org'
 };
 </script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
@@ -1755,7 +1824,7 @@ $$('.kform .tick:empty').forEach(t => t.innerHTML = check());
 /* ---------- Forms: waitlist, partner, suggestion ---------- */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const SUBJECT = {waitlist:'KREUU waitlist', partner:'KREUU partnership request', feedback:'KREUU suggestion'};
-const DONE = {waitlist:['You’re on the list.','We’ll email you when KREUU arrives in your app.'], partner:['Thank you, we’ll be in touch.','The team will reply to your email soon.'], feedback:['Thank you for the idea.','Every suggestion is read by the team.']};
+const DONE = {waitlist:['You’re on the list.','We’ll email you when KREUU arrives in your app.'], partner:['Thank you, we’ll be in touch.','The team will reply to your email soon.'], feedback:['Thank you for your feedback.','The team reads every review and suggestion.']};
 function validateForm(form){
   let ok = true, first = null;
   $$('input,textarea,select', form).forEach(el => {
@@ -1814,7 +1883,7 @@ function parse(){
   if (h && !h.startsWith('#/')) return {page:'home', params:new URLSearchParams(), anchor:h.slice(1)};
   const raw = h.replace(/^#\/?/, ''); const [path, q] = raw.split('?');
   let page = path || (store.get('mode', '')==='world' ? 'home' : 'start');
-  if (page === 'world') page = 'home'; if (page.startsWith('insights/')) page = 'article'; if (!titles[page]) page = 'start';
+  if (page === 'world') page = 'home'; if (page === 'quick') page = 'start'; if (page.startsWith('insights/')) page = 'article'; if (!titles[page]) page = 'start';
   return {page, params:new URLSearchParams(q||'')};
 }
 let current = '';
@@ -2016,7 +2085,7 @@ function opts(name, kind, items, sel, cols){
   }).join('') + '</div></fieldset>';
 }
 const STEPS = {
-  1: () => '<p class="kicker">Welcome</p><h1 class="display">Let’s bring KREUU to your group.</h1><p class="lede">Five quick steps. At the end you’ll get a private link that opens KREUU inside your chat app.</p><div class="note">This is a demo. Nothing you type here is stored or sent anywhere.</div>'
+  1: () => '<p class="kicker">Welcome</p><h1 class="display">Let’s bring KREUU to your group.</h1><p class="lede">Five quick steps. At the end you’ll get a private link that opens KREUU inside your chat app.</p>'+(LIVE?'<div class="note">Your details are saved so we can set up KREUU for your group. We only email you about KREUU.</div>':'<div class="note">This is a demo. Nothing you type here is stored or sent anywhere.</div>')+''
     + '<div class="field"><label for="fName">Your name</label><input class="input" id="fName" maxlength="40" autocomplete="given-name" value="'+esc(S.name)+'" aria-describedby="fNameErr"><div class="error" id="fNameErr" aria-live="polite"></div></div>'
     + '<div class="field"><label for="fEmail">Email</label><input class="input" id="fEmail" type="email" autocomplete="email" value="'+esc(S.email)+'" placeholder="you@example.com" aria-describedby="fEmailErr"><div class="error" id="fEmailErr" aria-live="polite"></div></div>',
   2: () => '<h1 class="display">Where does your group talk?</h1><p class="lede">KREUU comes to your chat, not the other way round. Discord is live today; the team is bringing KREUU to more apps.</p>'
@@ -2278,7 +2347,7 @@ function openDemo(){
   S = Object.assign(S, store.get('setup', {}));
   if (demo.reset || demo.v !== S.v){ demo.reset=false; demo.v=S.v; startDM(); }
   else show(demo.stage);
-  $('#demoLede').textContent = S.group ? 'Your private link opened a chat with KREUU inside Discord. Meet it, add it to '+S.group+', then mention @KREUU and see what it keeps.' : 'This is what happens after setup: your private link opens a chat with KREUU inside Discord. Meet it, add it to your group, then mention @KREUU and see what it keeps.';
+  $('#demoLede').textContent = S.group ? 'Watch KREUU join '+S.group+' in Discord, then see it in Telegram below. Mention @KREUU and see what it keeps.' : 'This is what happens after setup. Watch KREUU in Discord first, then in Telegram below: add it to your group, mention @KREUU and see what it keeps.';
 }
 
 
@@ -2373,6 +2442,66 @@ starfield($('.pd-sky'),{pointerHost:hero,density:5600,max:140,palette:['#FFFFFF'
     finally { go.disabled = false; go.textContent = 'Get my KREUU link'; }
   });
   const sky = $('.s-portal-sky'); if (sky && typeof starfield === 'function') starfield(sky, {density:2600, max:60, shooting:true});
+})();
+
+
+/* ---------- In-development note ---------- */
+(() => { const n = $('#devNote'); if (!n) return; if (store.get('devnote-hidden', false)) n.hidden = true;
+  $('#devNoteClose').onclick = () => { n.hidden = true; store.set('devnote-hidden', true); }; })();
+
+/* ---------- Telegram demo (simulated) ---------- */
+(() => {
+  const feed = $('#tgFeed'); if (!feed) return;
+  const SCRIPT = [
+    ['sys', '', 'Ada added KREUU to the group'],
+    ['bot', 'KREUU', '🤖 Heads up, everyone: a bot has joined Final year crew. I’m KREUU, an AI teammate. I can read this group so I can catch people up and save decisions. Say “@KREUU be quiet” and I’ll only reply when mentioned.'],
+    ['in', 'Tunde', 'Should we present on Thursday or Friday?'],
+    ['in', 'Chidi', 'Friday gives us one more day to test the bot'],
+    ['me', 'Ada', 'Ok we’ve decided, Friday it is'],
+    ['bot', 'KREUU', 'Sounds like a decision. Want me to save it? Reply “@KREUU log that”.'],
+    ['me', 'Ada', '@KREUU log that'],
+    ['bot', 'KREUU', 'Saved for this group ✅\n• Decision: Present on Friday (Ada)'],
+    ['in', 'Bola', '@KREUU abeg wetin we decide? I just enter 😅'],
+    ['bot', 'KREUU · Naija Padi', 'No wahala, Bola! Una don agree say una go present on Friday. Ada confirm am, Chidi go use Thursday test the bot. 🇳🇬']];
+  let timer = 0, played = false;
+  const add = ([k, who, text]) => { const li = document.createElement('li');
+    li.className = k === 'sys' ? 'tg-sys' : 'tg-msg ' + (k === 'me' ? 'me' : k === 'bot' ? 'bot' : '');
+    if (k === 'sys') li.textContent = text; else { const b = document.createElement('b'); b.textContent = who; li.append(b, document.createTextNode(text)); }
+    feed.append(li); feed.scrollTop = feed.scrollHeight; };
+  function play(){ clearTimeout(timer); feed.innerHTML = ''; played = true;
+    if (reduce){ SCRIPT.forEach(add); return; }
+    let i = 0; const next = () => { if (i >= SCRIPT.length) return; const step = SCRIPT[i++];
+      if (step[0] === 'bot'){ const t = document.createElement('li'); t.className = 'tg-typing'; t.textContent = 'KREUU is typing…'; feed.append(t);
+        feed.scrollTop = feed.scrollHeight; timer = setTimeout(() => { t.remove(); add(step); timer = setTimeout(next, 900); }, 1100); }
+      else { add(step); timer = setTimeout(next, 1000); } };
+    next(); }
+  $('#tgReplay').onclick = play;
+  new IntersectionObserver(([e]) => { if (e.isIntersecting && !played) play(); }, {threshold: .35}).observe($('#tgDemo'));
+})();
+
+/* ---------- Help chat (KREUU Support) ---------- */
+(() => {
+  const fab = $('#helpFab'), panel = $('#helpPanel'), feed = $('#helpFeed'), form = $('#helpForm'), input = $('#helpInput');
+  if (!fab) return;
+  const history = [];
+  const say = (cls, text) => { const li = document.createElement('li'); li.className = cls; li.textContent = text; feed.append(li); feed.scrollTop = feed.scrollHeight; return li; };
+  const open = v => { panel.hidden = !v; fab.setAttribute('aria-expanded', v); if (v){ if (!feed.children.length) say('bot', 'Hi! I’m KREUU Support. Ask me anything about KREUU: how to add it, what it can do, or how your group’s data is handled.'); input.focus(); } else fab.focus(); };
+  fab.onclick = () => open(panel.hidden); $('#helpClose').onclick = () => open(false);
+  panel.addEventListener('keydown', e => { if (e.key === 'Escape') open(false); });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); form.requestSubmit(); } });
+  form.addEventListener('submit', async e => {
+    e.preventDefault(); const q = input.value.trim(); if (!q) return;
+    say('me', q); history.push({role:'user', content:q}); input.value = ''; const btn = form.querySelector('button'); btn.disabled = true;
+    const wait = say('bot', '…');
+    try {
+      if (!LIVE) throw new Error('demo');
+      const res = await fetch(CFG.API_BASE.replace(/\/$/, '') + '/api/v1/support', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({messages: history})});
+      const d = await res.json(); if (!res.ok) throw new Error(d.error || 'error');
+      wait.textContent = d.reply; history.push({role:'assistant', content:d.reply});
+      if (d.escalate) say('esc', 'For this, please email hello@kreuu.org with the details (what happened, which app and group, screenshots if you can). The team will get back to you.');
+    } catch(ex){ wait.textContent = ex.message === 'demo' ? 'The help chat works on the live KREUU site. Meanwhile, email hello@kreuu.org and the team will help.' : 'Sorry, I can’t answer right now. Please email hello@kreuu.org and the team will help you.'; }
+    finally { btn.disabled = false; input.focus(); }
+  });
 })();
 
 /* ---------- Start ---------- */

@@ -52,8 +52,8 @@ _RULES: list[tuple[Action, re.Pattern[str]]] = [
         r"\b(summar(ise|ize|y)|recap|tl;?dr|what happened|highlights?|digest)\b.*\b(today|yesterday|this week|last week|"
         r"past week|this month|last month|past month|(last|past) \d{1,3} (days?|weeks?|months?|hours?)|since \w+day)\b", re.I)),
     (Action.NEWS, re.compile(
-        r"\b(news|headlines?|breaking|latest (on|about|from|in|news|updates?)|updates? on|what'?s (happening|going on) "
-        r"(in|with|around)|current events|trending)\b", re.I)),
+        r"\b(news|headlines?|breaking|latest (on|about|from|in|news|updates?)|updates? on|what'?s (happening|going on)"
+        r"( (in|with|around|across|now|today|right now))?|what is (happening|going on)|current events|trending|world (news|updates?))\b", re.I)),
     (Action.SUMMARISE, re.compile(
         r"\b(summar(ise|ize|y)|recap|tl;?dr|what happened)\b", re.I)),
     (Action.CHALLENGE, re.compile(

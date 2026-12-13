@@ -36,32 +36,12 @@ app.include_router(router)
 
 @app.on_event("startup")
 async def start_telegram_reminders():
-    """Register Telegram's webhook and send due reminders from the API process."""
-    settings = container.settings
-    if not settings.telegram_bot_token:
+    """Telegram has no long-running bot process here, so the API sends due reminders."""
+    if not container.settings.telegram_bot_token:
         return
     import asyncio
-    from app.integrations.telegram.adapter import register_webhook, send_due_reminders
-    log = logging.getLogger("kreuu.telegram")
-
-    if settings.telegram_webhook_secret:
-        try:
-            result = await asyncio.to_thread(
-                register_webhook,
-                settings.telegram_bot_token,
-                settings.public_base_url,
-                settings.telegram_webhook_secret,
-            )
-        except Exception as exc:
-            log.error("Webhook registration failed (%s); check the Telegram token, secret, and public HTTPS URL.",
-                      type(exc).__name__)
-        else:
-            if result.get("ok"):
-                log.info("Telegram webhook registered.")
-            else:
-                log.error("Telegram rejected webhook registration: %s", result.get("description", "unknown error"))
-    else:
-        log.warning("Telegram bot token is set but TELEGRAM_WEBHOOK_SECRET is empty; webhook not registered.")
+    from app.integrations.telegram.adapter import bootstrap, send_due_reminders
+    await asyncio.to_thread(bootstrap, container)   # username, webhook, /commands, privacy check
 
     async def loop():
         while True:
