@@ -35,13 +35,25 @@ def _call(token: str, method: str, payload: dict) -> dict:
         return json.loads(resp.read().decode())
 
 
-COMMANDS = [("help", "What KREUU can do"), ("catchup", "What did I miss?"), ("recap", "Recap this week"),
-            ("decisions", "What have we decided?"), ("actions", "Action items"), ("news", "Latest world news"),
-            ("personality", "Meet KREUU's personalities"), ("quiet", "Only reply when mentioned"),
-            ("smart", "Jump in when useful")]
-COMMAND_TEXT = {"help": "help", "catchup": "catch me up", "recap": "recap this week", "decisions": "what have we decided?",
-                "actions": "action items", "news": "what's happening in the world now?",
-                "personality": "personalities", "quiet": "be quiet", "smart": "you can jump in when useful"}
+# The same commands as KREUU's Discord slash commands, shown in Telegram's "/" menu.
+COMMANDS = [("help", "What KREUU can do"), ("catchup", "What did I miss?"), ("summary", "Summarise the recent chat"),
+            ("recap", "Recap a period, e.g. /recap last 30 days"), ("decisions", "What have we decided?"),
+            ("actions", "Action items and who's doing what"), ("search", "Search 90 days, e.g. /search budget"),
+            ("news", "Live news, e.g. /news Nigeria tech"), ("remind", "e.g. /remind us Friday 6pm to submit"),
+            ("panel", "Several personalities weigh in on a question"),
+            ("personality", "Switch personality, e.g. /personality padi"), ("quiet", "Only reply when mentioned"),
+            ("smart", "Jump in when useful"), ("connect", "Link this group to your kreuu.org setup")]
+# command -> (text without extra words, text with extra words). "{}" is where the extra words go.
+COMMAND_TEXT = {"help": ("help", None), "catchup": ("catch me up", None), "summary": ("summarise the chat", None),
+                "recap": ("recap this week", "recap {}"), "decisions": ("what have we decided?", None),
+                "actions": ("action items", None), "search": (None, "when did we talk about {}"),
+                "news": ("what's happening in the world now?", "latest news on {}"),
+                "remind": (None, "remind {}"), "panel": (None, "panel: {}"),
+                "personality": ("personalities", "be the {}"), "quiet": ("be quiet", None),
+                "smart": ("you can jump in when useful", None), "connect": (None, "connect {}")}
+# What to say when a command needs more words and got none.
+USAGE = {"search": "Add what to look for, e.g. /search budget", "remind": "Say who, when and what, e.g. /remind us Friday at 6pm to submit the report",
+         "panel": "Add your question, e.g. /panel should we launch on Friday?", "connect": "Add your setup code from kreuu.org, e.g. /connect 1a2b3c4d5e6f"}
 CMD = re.compile(r"^/([a-z_]+)(?:@(\w+))?(?:\s+(.*))?$", re.I | re.S)
 
 
@@ -62,8 +74,12 @@ def to_message(update: dict, bot_username: str = "", token: str = "") -> Message
     cmd = CMD.match(text.strip())
     if cmd and cmd.group(1).lower() != "start" and (not cmd.group(2) or not bot_username
                                                     or cmd.group(2).lower() == bot_username.lower()):
-        name = cmd.group(1).lower()
-        text = "@KREUU " + (COMMAND_TEXT.get(name, name.replace("_", " ")) + (" " + cmd.group(3) if cmd.group(3) else ""))
+        name, extra = cmd.group(1).lower(), (cmd.group(3) or "").strip()
+        plain, with_extra = COMMAND_TEXT.get(name, (name.replace("_", " "), None))
+        if extra:
+            text = "@KREUU " + (with_extra.format(extra) if with_extra else f"{plain} {extra}")
+        else:
+            text = "@KREUU " + (plain or name)
     if bot_username:
         text = re.sub(rf"@{re.escape(bot_username)}\b", "@KREUU", text, flags=re.I)
     replied = m.get("reply_to_message") or {}
@@ -135,7 +151,12 @@ def bootstrap(container) -> dict:
     try:
         me = _call(token, "getMe", {}).get("result") or {}
     except Exception as exc:
-        STATUS["telegram"] = f"error: Telegram rejected the token or is unreachable ({str(exc)[:80]})"
+        if "401" in str(exc) or "404" in str(exc):
+            STATUS["telegram"] = ("error: Telegram says the bot token is wrong (401). In @BotFather: /mybots → your bot → "
+                                  "API Token, copy it with the copy button, and paste it into TELEGRAM_BOT_TOKEN in Railway "
+                                  "(the whole thing, like 1234567890:AAH…, no spaces or quotes)")
+        else:
+            STATUS["telegram"] = f"error: can't reach Telegram right now ({str(exc)[:80]}). It retries on the next restart"
         return {}
     STATUS["telegram_username"] = me.get("username", "")
     reads_all = bool(me.get("can_read_all_group_messages"))
@@ -197,7 +218,14 @@ def handle_update(update: dict, container) -> None:
                 _send(token, chat["id"], join_announcement(chat.get("title", "")))
         return
     from app.core.container import STATUS
-    msg = to_message(update, container.settings.telegram_bot_username or STATUS.get("telegram_username", ""), token)
+    username = container.settings.telegram_bot_username or STATUS.get("telegram_username", "")
+    raw = (update.get("message") or {}).get("text", "")
+    bare = CMD.match(raw.strip())
+    if bare and bare.group(1).lower() in USAGE and not (bare.group(3) or "").strip() \
+            and (not bare.group(2) or not username or bare.group(2).lower() == username.lower()):
+        _send(token, update["message"]["chat"]["id"], USAGE[bare.group(1).lower()])   # e.g. "/search" on its own
+        return
+    msg = to_message(update, username, token)
     if not msg:
         return
     m = START.match(msg.text.strip())
