@@ -58,9 +58,21 @@ def current_user(authorization: str = Header(default=""), c: Container = Depends
 SITE = Path(__file__).resolve().parents[2] / "frontend" / "index.html"
 
 
+def _host(request: Request) -> str:
+    return (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(":")[0].lower()
+
+
+def on_admin_host(request: Request, c: Container) -> bool:
+    return bool(c.settings.admin_host) and _host(request) == c.settings.admin_host
+
+
 @router.get("/", response_class=HTMLResponse)
-def website():
-    """The KREUU website, already connected to this API (same address)."""
+def website(request: Request, c: Container = Depends(get_container)):
+    """The KREUU website, already connected to this API (same address).
+    On the team's admin address (KREUU_ADMIN_HOST) the team site is shown instead."""
+    if on_admin_host(request, c):
+        from app.api.pages import admin_html
+        return HTMLResponse(admin_html(), headers=ADMIN_HEADERS)
     if not SITE.exists():
         return message_page("KREUU is running", "The API is online. Add frontend/index.html to show the website here.")
     html = SITE.read_text(encoding="utf-8")
@@ -99,7 +111,17 @@ def health(c: Container = Depends(get_container)):
             "discord_bot": STATUS.get("discord", "off"),
             "telegram": STATUS.get("telegram", "on" if c.settings.telegram_bot_token else "off"),
             "email_alerts": "on" if c.notifier.email_on else "off",
-            "sheet_alerts": "on" if c.notifier.sheet_on else "off"}
+            "sheet_alerts": "on" if c.notifier.sheet_on else "off",
+            "discord_connect": discord_connect_mode(c),
+            "email_verification": "on" if c.settings.require_verified_email else "off"}
+
+
+def discord_connect_mode(c: Container) -> str:
+    if c.settings.discord_redirect_uri and c.settings.discord_client_secret:
+        return "automatic (Discord confirms the server and who added KREUU)"
+    if c.settings.discord_redirect_uri:
+        return "automatic, but unverified (add DISCORD_CLIENT_SECRET)"
+    return "manual: set DISCORD_REDIRECT_URI and DISCORD_CLIENT_SECRET so the website knows when KREUU joins"
 
 
 def storage_state(c: Container) -> str:
@@ -125,7 +147,72 @@ async def support(request: Request, c: Container = Depends(get_container)):
         return err(str(e), 422)
 
 
-# ---------------------------------------------------------------- people's dashboard
+# ---------------------------------------------------------------- verified accounts
+def bearer(request: Request) -> str:
+    h = request.headers.get("authorization", "")
+    return h[7:].strip() if h.lower().startswith("bearer ") else ""
+
+
+@router.post("/api/v1/account/code")
+async def account_code(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    try:
+        return c.accounts.send_code(str(d.get("email", ""))[:250], _visitor(request))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/account/verify")
+async def account_verify(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    try:
+        return c.accounts.verify(str(d.get("email", ""))[:250], str(d.get("code", ""))[:12])
+    except FormError as e:
+        return err(str(e), 422)
+
+
+def _me(request: Request, c: Container) -> dict | None:
+    return c.accounts.who(bearer(request))
+
+
+@router.post("/api/v1/account/me")
+async def account_me(request: Request, c: Container = Depends(get_container)):
+    me = _me(request, c)
+    if not me:
+        return err("Please sign in again.", 401)
+    return {"email": me["email"], "groups": c.manage.groups_for(me["email"])}
+
+
+@router.post("/api/v1/account/groups/{setup_id}")
+async def account_group_update(setup_id: str, request: Request, c: Container = Depends(get_container)):
+    me = _me(request, c)
+    if not me:
+        return err("Please sign in again.", 401)
+    d = await body(request)
+    try:
+        return c.manage.update_setup(c.manage.owned(me["email"], setup_id), d.get("changes") or {})
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/account/groups/{setup_id}/forget")
+async def account_group_forget(setup_id: str, request: Request, c: Container = Depends(get_container)):
+    me = _me(request, c)
+    if not me:
+        return err("Please sign in again.", 401)
+    try:
+        return c.manage.forget_setup(c.manage.owned(me["email"], setup_id))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/account/signout")
+async def account_signout(request: Request, c: Container = Depends(get_container)):
+    c.accounts.sign_out(bearer(request))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- people's dashboard (private links)
 def _visitor(request: Request) -> str:
     return (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
             or (request.client.host if request.client else "anon")).strip()
@@ -162,48 +249,115 @@ async def manage_forget(request: Request, c: Container = Depends(get_container))
         return err(str(e), 422)
 
 
-@router.post("/api/v1/manage/code")
-async def manage_code(request: Request, c: Container = Depends(get_container)):
-    d = await body(request)
-    try:
-        return c.manage.send_code(str(d.get("email", ""))[:250], _visitor(request))
-    except FormError as e:
-        return err(str(e), 422)
-
-
-@router.post("/api/v1/manage/verify")
-async def manage_verify(request: Request, c: Container = Depends(get_container)):
-    d = await body(request)
-    try:
-        return c.manage.verify_code(str(d.get("email", ""))[:250], str(d.get("code", ""))[:12])
-    except FormError as e:
-        return err(str(e), 422)
-
-
-@router.post("/api/v1/manage/email")
-async def manage_email(request: Request, c: Container = Depends(get_container)):
-    d = await body(request)
-    try:
-        return c.manage.email_links(str(d.get("email", ""))[:250], _visitor(request))
-    except FormError as e:
-        return err(str(e), 422)
-
-
 # ---------------------------------------------------------------- admin (private)
-def admin_ok(request: Request, c: Container) -> JSONResponse | None:
+ADMIN_HEADERS = {"x-robots-tag": "noindex, nofollow", "cache-control": "no-store",
+                 "x-frame-options": "DENY", "referrer-policy": "no-referrer"}
+
+
+def admin_who(request: Request, c: Container) -> str:
+    """The team member making this request ('' if none). Signed in by email code, or the emergency key."""
     import hmac
-    if not c.settings.admin_key:
-        return err("The admin page is switched off. Set KREUU_ADMIN_KEY in Railway to turn it on.", 503)
+    if c.settings.admin_host and not on_admin_host(request, c):
+        return ""                                   # the team site only answers on its own address
+    me = c.accounts.who(bearer(request) or request.query_params.get("token", ""), role="admin")
+    if me:
+        return me["email"]
     given = request.headers.get("x-admin-key") or request.query_params.get("key", "")
-    if not hmac.compare_digest(given.encode(), c.settings.admin_key.encode()):
-        return err("Wrong admin password.", 401)
+    if c.settings.admin_key and given and hmac.compare_digest(given.encode(), c.settings.admin_key.encode()):
+        return "admin-key"
+    return ""
+
+
+def admin_ok(request: Request, c: Container) -> JSONResponse | None:
+    if c.settings.admin_host and not on_admin_host(request, c):
+        return err("Not found.", 404)
+    if not admin_who(request, c):
+        return err("Please sign in to the KREUU team site.", 401)
     return None
 
 
+def audit(c: Container, who: str, action: str, **details) -> None:
+    c.store.add_signup("audit", who, {"action": action, **{k: str(v)[:200] for k, v in details.items()}})
+
+
 @router.get("/admin", response_class=HTMLResponse)
-def admin_page():
+def admin_page(request: Request, c: Container = Depends(get_container)):
+    if c.settings.admin_host and not on_admin_host(request, c):
+        return RedirectResponse(f"https://{c.settings.admin_host}/", status_code=307)
     from app.api.pages import admin_html
-    return admin_html()
+    return HTMLResponse(admin_html(), headers=ADMIN_HEADERS)
+
+
+@router.post("/api/v1/admin/code")
+async def admin_code(request: Request, c: Container = Depends(get_container)):
+    if c.settings.admin_host and not on_admin_host(request, c):
+        return err("Not found.", 404)
+    d = await body(request)
+    try:
+        return c.accounts.send_code(str(d.get("email", ""))[:250], _visitor(request), purpose="admin")
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/admin/verify")
+async def admin_verify(request: Request, c: Container = Depends(get_container)):
+    if c.settings.admin_host and not on_admin_host(request, c):
+        return err("Not found.", 404)
+    d = await body(request)
+    try:
+        out = c.accounts.verify(str(d.get("email", ""))[:250], str(d.get("code", ""))[:12], purpose="admin")
+    except FormError as e:
+        return err(str(e), 422)
+    audit(c, out["email"], "signed in")
+    return out
+
+
+@router.post("/api/v1/admin/action")
+async def admin_action(request: Request, c: Container = Depends(get_container)):
+    if (bad := admin_ok(request, c)):
+        return bad
+    who = admin_who(request, c)
+    d = await body(request)
+    act = str(d.get("action", ""))
+    try:
+        if act == "link":                       # a fresh private dashboard link for one group
+            s = c.store.get_setup(str(d.get("setup_id", "")))
+            if not s:
+                return err("No such group setup.", 404)
+            audit(c, who, "made dashboard link", setup=s["id"], group=s["data"].get("group_name", ""))
+            return {"ok": True, "link": c.manage.link(c.manage.new_key(s["id"]))}
+        if act == "send_code":                  # email a sign-in code to a person
+            out = c.accounts.send_code(str(d.get("email", "")), "team", purpose="user")
+            audit(c, who, "sent sign-in code", email=d.get("email", ""))
+            return out
+        if act == "resolve":                    # mark a complaint resolved / reopen it
+            sid = str(d.get("signup_id", ""))
+            row = next((r for r in c.store.signups("support") if r["id"] == sid), None)
+            if not row:
+                return err("No such complaint.", 404)
+            data = {**row["data"], "resolved": bool(d.get("resolved", True)), "resolved_by": who,
+                    "note": str(d.get("note", row["data"].get("note", "")))[:1000]}
+            c.store.update_signup_data(sid, data)
+            audit(c, who, "resolved complaint" if data["resolved"] else "reopened complaint", email=row["email"])
+            return {"ok": True}
+        if act == "sign_out_user":              # end every session for a person (e.g. lost phone)
+            n = c.store.end_sessions_for(str(d.get("email", "")).lower())
+            audit(c, who, "signed out user", email=d.get("email", ""))
+            return {"ok": True, "ended": n}
+        if act == "forget_group":               # clear a group's memory, keep settings
+            gk = str(d.get("group_key", ""))
+            counts = {"messages": c.store.clear_messages(gk), "decisions": c.store.clear_decisions(gk),
+                      "action_items": c.store.clear_action_items(gk)}
+            audit(c, who, "cleared group memory", group=gk)
+            return {"ok": True, "cleared": counts}
+        if act == "delete_group":               # delete everything about a group now
+            gk = str(d.get("group_key", ""))
+            counts = c.store.purge_group(gk)
+            audit(c, who, "deleted group data", group=gk)
+            return {"ok": True, "deleted": counts}
+    except FormError as e:
+        return err(str(e), 422)
+    return err("Unknown action.", 400)
 
 
 @router.get("/api/v1/admin/summary")
@@ -212,16 +366,39 @@ def admin_summary(request: Request, c: Container = Depends(get_container)):
         return bad
     from datetime import datetime
     from zoneinfo import ZoneInfo
+    from app.core.container import STATUS
     today = datetime.now(ZoneInfo("Africa/Lagos")).strftime("%Y-%m-%d")
     lists = {k: c.store.signups(k)[::-1] for k in ("waitlist", "partner", "feedback", "support")}
-    return {"counts": {**{k: len(v) for k, v in lists.items()}, "setups": len(c.store.setups()),
-                       "users": len(c.store.users()), "groups": len(c.store.all_settings())},
-            **lists, "setups": c.store.setups(200), "users": c.store.users(200),
-            "groups": [{"group_key": g["group_key"], "name": g.get("group_name", ""), "personality": g.get("persona", ""),
-                        "mode": g.get("reply_mode", "")} for g in c.store.all_settings()],
-            "usage_today": c.store.usage_report(today), "daily_limit": c.settings.daily_group_limit,
-            "removed": c.store.removed_groups(), "removed_days": c.settings.removed_group_days,
-            "alerts": {"email": c.notifier.email_on, "sheet": c.notifier.sheet_on}, "storage": storage_state(c)}
+    used = dict(c.store.usage_report(today))
+    removed = {r["group_key"]: r for r in c.store.removed_groups()}
+    setups = c.store.setups(1000)
+    groups_per_email: dict[str, int] = {}
+    for s in setups:
+        if s["status"] == "connected":
+            groups_per_email[s.get("email", "")] = groups_per_email.get(s.get("email", ""), 0) + 1
+    groups = []
+    for s in setups:
+        gk = s.get("group_key", "")
+        g = c.store.get_settings(gk) if gk else None
+        groups.append({"setup_id": s["id"], "owner": s.get("email", ""), "group_name": s.get("group_name", ""),
+                       "connected_to": s.get("connected_name", ""), "app": s["platform"], "status": s["status"],
+                       "group_key": gk, "installer": s.get("installer") or {}, "persona": g.persona if g else s.get("persona", ""),
+                       "reply_mode": g.reply_mode if g else "", "used_today": used.get(gk, 0),
+                       "messages": c.store.count_messages(gk) if gk else 0,
+                       "delete_after": (removed.get(gk) or {}).get("delete_after", 0),
+                       "created_at": s["created_at"], "connected_at": s.get("connected_at", 0)})
+    accounts = [{**a, "groups": groups_per_email.get(a["email"], 0)} for a in c.store.accounts()]
+    open_complaints = sum(1 for r in lists["support"] if not r["data"].get("resolved"))
+    return {"me": admin_who(request, c),
+            "counts": {**{k: len(v) for k, v in lists.items()}, "open_complaints": open_complaints,
+                       "accounts": len(accounts), "setups": len(setups),
+                       "connected": sum(1 for g in groups if g["status"] == "connected"), "removed": len(removed)},
+            **lists, "accounts": accounts, "groups": groups, "removed": list(removed.values()),
+            "audit": c.store.signups("audit")[::-1][:300], "daily_limit": c.settings.daily_group_limit,
+            "removed_days": c.settings.removed_group_days,
+            "status": {"storage": storage_state(c), "email": c.notifier.email_on, "sheet": c.notifier.sheet_on,
+                       "discord": STATUS.get("discord", "offline"), "telegram": STATUS.get("telegram", "off"),
+                       "discord_connect": discord_connect_mode(c)}}
 
 
 @router.get("/api/v1/admin/export/{kind}.csv")
@@ -278,8 +455,15 @@ async def feedback(request: Request, c: Container = Depends(get_container)):
 
 @router.post("/api/v1/setups", status_code=201)
 async def setups(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    if c.settings.require_verified_email:
+        me = c.accounts.who(bearer(request))
+        if not me:
+            return JSONResponse({"error": "Please confirm your email first. We'll send you a 6-digit code.",
+                                 "needs_verification": True}, status_code=401)
+        d["email"] = me["email"]   # the group belongs to the verified account, whatever the form said
     try:
-        return c.website.create_setup(await body(request))
+        return c.website.create_setup(d)
     except FormError as e:
         return err(str(e), 422)
 

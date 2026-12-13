@@ -24,7 +24,6 @@ REPLY_MODES = {"mention": "Only when mentioned",
                "smart": "Smart: joins in to help",
                "always": "To every message"}
 LENGTHS = {"": "Personality default", "short": "Short", "medium": "Medium", "detailed": "Detailed"}
-EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,24}$", re.I)
 
 
 def key_hash(key: str) -> str:
@@ -37,7 +36,6 @@ class ManageService:
         self.store, self.website, self.notifier = store, website, notifier
         self.daily_group_limit = daily_group_limit
         self.removed_days = removed_days
-        self._email_asks: dict[str, list[float]] = {}
 
     # ---------------------------------------------------------------- keys
     def new_key(self, setup_id: str) -> str:
@@ -56,8 +54,25 @@ class ManageService:
         return s
 
     # ---------------------------------------------------------------- read
+    # ---------------------------------------------------------------- signed-in owners
+    def groups_for(self, email: str) -> list[dict]:
+        out = []
+        for sid in self.store.setups_for_email(email):
+            s = self.store.get_setup(sid)
+            if s and s["status"] not in ("replaced",):
+                out.append(self.view_setup(s))
+        return out
+
+    def owned(self, email: str, setup_id: str) -> dict:
+        s = self.store.get_setup((setup_id or "").lower())
+        if not s or s["data"].get("email", "").lower() != (email or "").lower():
+            raise FormError("That group isn't on your account.")
+        return s
+
     def view(self, key: str) -> dict:
-        s = self._setup(key)
+        return self.view_setup(self._setup(key))
+
+    def view_setup(self, s: dict) -> dict:
         d = s["data"]
         connected = s["status"] == "connected" and bool(s["group_key"])
         g = self.store.get_settings(s["group_key"]) if connected else settings_from_setup("", d, s["id"])
@@ -72,6 +87,8 @@ class ManageService:
             "persona": {"name": p.name, "emoji": p.emoji, "tagline": p.tagline},
             "reply_modes": REPLY_MODES, "lengths": LENGTHS,
             "add_url": self.website.links(s["id"], s["platform"]).get("app_url", ""),
+            "connect_code": s["id"], "installer": d.get("installer") or None,
+            "connected_at": d.get("connected_at", 0), "created_at": s["created_at"],
         }
         if connected:
             day = time.strftime("%Y-%m-%d", time.gmtime())
@@ -92,7 +109,9 @@ class ManageService:
 
     # ---------------------------------------------------------------- change
     def update(self, key: str, changes: dict) -> dict:
-        s = self._setup(key)
+        return self.update_setup(self._setup(key), changes)
+
+    def update_setup(self, s: dict, changes: dict) -> dict:
         if s["status"] == "deleted":
             raise FormError("This group's data was deleted after KREUU was removed. Set KREUU up again to start fresh.")
         c = changes or {}
@@ -144,106 +163,16 @@ class ManageService:
         if self.notifier:
             self.notifier.event("settings", {"email": d.get("email", ""), "group": d.get("group_name", ""),
                                              "changed": ", ".join(sorted(c.keys()))})
-        return self.view(key)
+        return self.view_setup(self.store.get_setup(s["id"]))
 
     def forget(self, key: str) -> dict:
+        return self.forget_setup(self._setup(key))
+
+    def forget_setup(self, s: dict) -> dict:
         """Clear KREUU's memory of the group (chat, files, decisions, tasks). Settings stay."""
-        s = self._setup(key)
         if s["status"] != "connected" or not s["group_key"]:
             raise FormError("KREUU isn't in a group yet, so there's nothing to clear.")
         gk = s["group_key"]
         counts = {"messages": self.store.clear_messages(gk), "decisions": self.store.clear_decisions(gk),
                   "action_items": self.store.clear_action_items(gk)}
         return {"ok": True, "cleared": counts}
-
-    # ---------------------------------------------------------------- email code sign-in
-    CODE_MINUTES = 10
-    CODE_TRIES = 5
-
-    def _throttle(self, email: str, visitor: str) -> None:
-        now = time.time()
-        for who in (email, "ip:" + visitor):
-            recent = [t for t in self._email_asks.get(who, []) if now - t < 3600]
-            if len(recent) >= 5:
-                raise FormError("Too many codes asked for. Check your inbox (and spam), or try again in an hour.")
-            self._email_asks[who] = recent + [now]
-
-    def send_code(self, email: str, visitor: str = "") -> dict:
-        """Email a 6-digit sign-in code. Same answer whether or not the email has set KREUU up."""
-        email = (email or "").strip().lower()
-        if not EMAIL_RE.match(email):
-            raise FormError("Enter the email you used when setting up KREUU.")
-        if not (self.notifier and self.notifier.email_on):
-            return {"ok": True, "email_off": True,
-                    "message": "Sign-in codes aren't switched on yet. Email hello@kreuu.org and the team will help."}
-        self._throttle(email, visitor)
-        if self.store.setups_for_email(email):
-            code = f"{secrets.randbelow(10**6):06d}"
-            self.store.save_email_code(email, key_hash(email + ":" + code), int(time.time()) + self.CODE_MINUTES * 60)
-            self.notifier.mail_person(
-                email, f"{code} is your KREUU code",
-                f"Your KREUU sign-in code is:\n\n    {code}\n\nIt works for {self.CODE_MINUTES} minutes. "
-                "Type it on the KREUU website to manage your groups.\n\n"
-                "Didn't ask for this? You can ignore this email; nobody can sign in without the code.\n\n"
-                "KREUU · hello@kreuu.org")
-        return {"ok": True, "message": "If that email has set up KREUU, we've sent it a 6-digit code."}
-
-    def verify_code(self, email: str, code: str) -> dict:
-        """Right code: hand back a private key for every group this email set up."""
-        email = (email or "").strip().lower()
-        code = re.sub(r"\D", "", code or "")
-        rec = self.store.email_code(email)
-        wrong = FormError("That code isn't right. Check the latest email from KREUU, or ask for a new code.")
-        if not rec or len(code) != 6:
-            raise wrong
-        if rec["expires_at"] < time.time():
-            self.store.delete_email_code(email)
-            raise FormError("That code has expired. Ask for a new one.")
-        if rec["attempts"] >= self.CODE_TRIES:
-            self.store.delete_email_code(email)
-            raise FormError("Too many wrong tries. Ask for a new code.")
-        if not secrets.compare_digest(rec["code_hash"], key_hash(email + ":" + code)):
-            self.store.bump_code_attempts(email)
-            raise wrong
-        self.store.delete_email_code(email)   # one use only
-        keys = []
-        for sid in self.store.setups_for_email(email)[:20]:
-            s = self.store.get_setup(sid)
-            if s and s["status"] != "deleted":
-                keys.append(self.new_key(sid))
-        return {"ok": True, "keys": keys}
-
-    # ---------------------------------------------------------------- email links
-    def email_links(self, email: str, visitor: str = "") -> dict:
-        """Email fresh dashboard links for every group set up with this address.
-        Always answers the same way, so nobody can use it to check who signed up."""
-        email = (email or "").strip().lower()
-        if not EMAIL_RE.match(email):
-            raise FormError("Enter the email you used when setting up KREUU.")
-        now = time.time()
-        for who in (email, "ip:" + visitor):
-            recent = [t for t in self._email_asks.get(who, []) if now - t < 3600]
-            if len(recent) >= 3:
-                raise FormError("We've already sent a few links. Check your inbox (and spam), or try again in an hour.")
-            self._email_asks[who] = recent + [now]
-        message = {"ok": True, "message": "If that email has set up KREUU, a link to your dashboard is on its way."}
-        if not (self.notifier and self.notifier.email_on):
-            message["email_off"] = True
-            return message
-        sids = self.store.setups_for_email(email)
-        if sids:
-            lines = []
-            for sid in sids[:10]:
-                s = self.store.get_setup(sid)
-                if not s or s["status"] == "deleted":
-                    continue
-                name = s["data"].get("group_name") or "your group"
-                lines.append(f"• {name} ({s['platform'].title()}): {self.link(self.new_key(sid))}")
-            if lines:
-                self.notifier.mail_person(
-                    email, "Your KREUU dashboard",
-                    "Hi!\n\nHere are your private links to change how KREUU behaves in your groups:\n\n"
-                    + "\n".join(lines)
-                    + "\n\nAnyone with a link can change that group's settings, so keep them to yourself."
-                    "\n\nDidn't ask for this? You can ignore this email.\n\nKREUU · hello@kreuu.org")
-        return message

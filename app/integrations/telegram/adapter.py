@@ -223,7 +223,8 @@ def _handle_start(container, msg: Message, code: str | None) -> None:
         return
     title = ((container.store.get_setup(code) or {}).get("data") or {}).get("group_name", "")
     try:
-        s = container.website.connect_group(code, msg.group_key, title)
+        s = container.website.connect_group(code, msg.group_key, title,
+                                            {"platform": "telegram", "id": msg.author_id, "name": msg.author_name})
     except ValueError as exc:
         _send(token, int(msg.group_id), str(exc))
         return

@@ -16,7 +16,10 @@ FACTS = """KREUU facts (the only facts you may use):
   conversation as context. Built by students at Miva Open University for the Claude Builders Club.
 - Live today on Discord and Telegram. Working on coming to group chats on other platforms. No date promised.
 - How to add it: on the KREUU website homepage, pick Discord or Telegram, name the group, choose a personality,
-  enter an email, then tap "Get my KREUU link". The link opens the app and asks which group to add KREUU to.
+  enter an email, then tap "Get my KREUU link". KREUU emails a 6-digit code to confirm the email (check spam;
+  it works for 10 minutes). Then the link opens the app and asks which group to add KREUU to. The website shows
+  "KREUU joined" by itself once it's in, and emails the person who set it up.
+  If the website doesn't update after adding it, type "@KREUU connect" plus the setup code in the group.
   On Discord you need permission to add apps to the server (usually admins). On Telegram, add it as a member of the group.
 - What it does: answers questions; "catch me up" (summary of what you missed); recaps ("recap this week");
   remembers up to 90 days per group (on Discord it can also read back up to 3,000 older messages; Telegram
@@ -28,9 +31,11 @@ FACTS = """KREUU facts (the only facts you may use):
   Naija Padi. Change with "@KREUU be the scribe" or /personality on Discord.
 - When it speaks: by default it answers when mentioned and sometimes joins in when it can clearly help.
   "@KREUU be quiet" makes it answer only when mentioned. When added to a group it announces that it is a bot.
-- Changing settings later: "My groups" on the website (kreuu.org/#/dashboard) lets the person who set KREUU up
-  change its personality, when it replies, reply length, language, time zone, notes, and clear its memory.
-  The browser used for setup remembers it; on another device, enter the setup email there to get a private link.
+- Changing settings later: "My groups" on the website (kreuu.org/#/dashboard). Sign in with the email used for
+  setup and a 6-digit code. It shows each group, whether KREUU is in it, who added it, and lets the owner change
+  personality, when it replies, reply length, language, time zone, notes, and clear its memory.
+- Different emails are fine: the KREUU account email can differ from the Discord/Telegram account that adds KREUU.
+  Each group belongs to the KREUU account that made its setup link; another account can't take it over.
 - Privacy: each group's memory stays in that group. "@KREUU forget everything" deletes a group's history.
   Chat older than 90 days is deleted automatically. If KREUU is removed from a group, everything it kept about
   that group is deleted 30 days later (adding it back before then keeps it).

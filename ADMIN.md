@@ -2,7 +2,7 @@
 
 Everything here is done on Railway, under your project, in the **kreuu-dyvyne** service. Never paste keys or passwords into a chat. Only paste them into Railway's Variables page.
 
-## 1. Turn on the private admin page
+## 1. The private team site (see 6d for the full version)
 
 Railway, then kreuu-dyvyne, then **Variables**, then **New Variable**:
 
@@ -95,6 +95,38 @@ Everyone who sets KREUU up can change its settings later at **/#/dashboard** ("M
 With `TELEGRAM_BOT_TOKEN` set, the server now connects itself to Telegram on every start. It registers the webhook (with a secret, so only Telegram can call it) and the `/` commands menu. Check `/health`: the `"telegram"` line says whether it's connected.
 
 For KREUU to see all group messages (needed for catch-ups and smart chime-in), open **@BotFather**, then `/mybots`, then your bot, then **Bot Settings**, then **Group Privacy**, then **Turn off**. After changing this, remove and re-add the bot to existing groups.
+
+## 6b. Discord: make the website know when KREUU joins (important)
+
+Without this, Discord never sends people back to KREUU after "Add to server", so the website can't tell which server KREUU joined (they'd have to type `@KREUU connect <code>`).
+
+1. Go to discord.com/developers/applications, then your KREUU app, then **OAuth2**.
+2. Under **Redirects**, add `https://kreuu-dyvyne-production.up.railway.app/api/v1/discord/callback` (after the move to kreuu.org, add `https://kreuu.org/api/v1/discord/callback` too). Save.
+3. On the same page, copy the **Client Secret** (Reset Secret if you've never seen it).
+4. In Railway Variables, set:
+   - `DISCORD_REDIRECT_URI` to the exact URL from step 2
+   - `DISCORD_CLIENT_SECRET` to the secret from step 3
+5. `/health` should then say `"discord_connect": "automatic (Discord confirms the server and who added KREUU)"`.
+
+Discord then confirms which server KREUU joined and which Discord account added it, using that person's own Discord login. They must already have "Manage Server" permission there, and Discord checks that. The owner's dashboard updates by itself, and they get an email.
+
+## 6c. Accounts, codes and the "different emails" question
+
+- Setting KREUU up, and signing in to **My groups**, need a 6-digit code sent to the person's email (10 minutes, one use, 5 tries). People stay signed in for 30 days on that device. Only hashes of codes and sessions are stored.
+- A group belongs to the **KREUU account (verified email)** that made its setup link. The **Discord or Telegram account that adds KREUU can use any email**, because Discord or Telegram verifies that person themselves. KREUU records who it was ("Added by …") and shows it to the owner and on the team site.
+- One setup link works for one group only. If another account tries to link a group that someone else already manages, it's refused. The same person setting it up again is fine.
+- To switch verification off for testing only: `KREUU_REQUIRE_VERIFIED_EMAIL=0`.
+
+## 6d. The team site (admin.kreuu.org)
+
+A separate private site for the KREUU team: users, groups (owner, who added it, status, today's usage), complaints (reply, mark resolved), reviews, waitlist, partners, removed groups, and an activity log of everything the team does there.
+
+1. In Railway Variables, set `KREUU_ADMIN_EMAILS` to the team's emails, separated by commas (for example `hello@kreuu.org,dyvyddiva@gmail.com`). Only these emails can get in, by 6-digit code. Removing an email ends that person's access at once.
+2. In Railway, open kreuu-dyvyne, then **Settings**, then **Networking**, then **Custom Domain**, and add `admin.kreuu.org`. Create the record Railway shows in your domain's DNS (same place as step 7).
+3. Set `KREUU_ADMIN_HOST=admin.kreuu.org`. From then on, the team site only opens on admin.kreuu.org, and `/admin` on the main site sends people there.
+4. Until then, the team site is at `/admin` on the main site.
+
+`KREUU_ADMIN_KEY` still works as an emergency key if email is down.
 
 ## 7. Moving kreuu.org to this build
 

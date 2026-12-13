@@ -29,6 +29,7 @@ class Container:
     support: SupportService
     lifecycle: "GroupLifecycle"
     manage: "ManageService"
+    accounts: "AccountService"
 
 
 def build(settings: Settings | None = None) -> Container:
@@ -55,7 +56,9 @@ def build(settings: Settings | None = None) -> Container:
     from app.services.manage import ManageService
     manage = ManageService(store, website, notifier, settings.daily_group_limit, settings.removed_group_days)
     website.manage = manage
-    return Container(settings, store, engine, auth, website, notifier, support, lifecycle, manage)
+    from app.services.accounts import AccountService
+    accounts = AccountService(store, notifier, list(settings.admin_emails))
+    return Container(settings, store, engine, auth, website, notifier, support, lifecycle, manage, accounts)
 
 
 @lru_cache(maxsize=1)
