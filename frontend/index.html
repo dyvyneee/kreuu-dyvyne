@@ -2228,7 +2228,7 @@ function startPendulum(){ if (pendulumStarted) return; pendulumStarted = true; t
 const OPT = {
   apps:[['discord','Discord','Live now','now',true],['telegram','Telegram','Live now','now',true],['slack','Slack','Planned','later',false],['whatsapp','WhatsApp','When Meta’s rules allow','later',false]],
   types:[['study','Study group','Revision, assignments, projects'],['startup','Startup or business team','Ideas, plans, early customers'],['hackathon','Hackathon team','Short deadlines, fast decisions'],['research','Research group','Literature, methods, findings'],['community','Community or organisation','Members, events, shared work'],['other','Something else','Any group with ideas to keep']],
-  personas:[['guide','🧭 Guide','Calm and clear, brings everyone along'],['challenger','⚔️ Challenger','Kindly finds the weak spots early'],['hype','🌻 Hype','Warm, encouraging, keeps the energy up'],['researcher','🔬 Researcher','Facts first, careful and structured'],['scribe','📝 Scribe','Quiet note-taker for decisions and tasks'],['coach','🎯 Coach','Keeps the group accountable to its goals'],['padi','🇳🇬 Naija Padi','Friendly Nigerian vibe, light Pidgin, still sharp']],
+  personas:[['guide','🧭 Guide','Calm and clear, brings everyone along'],['challenger','⚔️ Challenger','Kindly finds the weak spots early'],['hype','🌻 Hype','Warm, encouraging, keeps the energy up'],['researcher','🔬 Researcher','Facts first, careful and structured'],['scribe','📝 Scribe','Quiet note-taker for decisions and tasks'],['coach','🎯 Coach','Keeps the group accountable to its goals'],['padi','🇳🇬 Naija Padi','Warm Nigerian energy, polished English, sharp']],
   speak:[['smart','Jump in when it can help','Speaks up for open questions, when you’re stuck, and when you make a decision'],['mention','Only when mentioned','KREUU stays quiet until someone types @KREUU'],['decisions','When mentioned, and when it spots a decision','It also offers to log decisions it notices']],
   helps:[['answer','Answer questions'],['research','Research and bring facts'],['summarise','Summarise and catch people up'],['decisions','Track decisions and action points'],['challenge','Challenge ideas kindly'],['organise','Help organise the project']]
 };
@@ -2750,7 +2750,7 @@ function dashCard(g){
   const PERSONAS = [['guide','🧭','Guide','Calm and clear, brings everyone along'],['challenger','⚔️','Challenger','Kindly finds the weak spots early'],
     ['hype','🌻','Hype','Warm, encouraging, keeps the energy up'],['researcher','🔬','Researcher','Facts first, careful and structured'],
     ['scribe','📝','Scribe','Quiet note-taker for decisions and tasks'],['coach','🎯','Coach','Keeps the group accountable'],
-    ['padi','🇳🇬','Naija Padi','Friendly Nigerian vibe, light Pidgin, still sharp']];
+    ['padi','🇳🇬','Naija Padi','Warm Nigerian energy, polished English, sharp']];
   $('#sPersonas').innerHTML = PERSONAS.map(([k,e,n],i) => `<label><input type="radio" name="sPersona" value="${k}"${i?'':' checked'}><span>${e} ${n}</span></label>`).join('')
     + '<p class="s-persona-note" id="sPersonaNote">'+PERSONAS[0][3]+'</p>';
   form.addEventListener('change', e => { if (e.target.name==='sPersona'){ const p = PERSONAS.find(x=>x[0]===e.target.value); $('#sPersonaNote').textContent = p[3]; } });

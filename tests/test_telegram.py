@@ -166,3 +166,35 @@ def test_bad_token_message_explains_the_fix(monkeypatch):
             telegram_bot_token, telegram_webhook_secret, public_base_url = "bad", "", "https://kreuu.org"
     adapter.bootstrap(C)
     assert "token is wrong" in STATUS["telegram"] and "BotFather" in STATUS["telegram"]
+
+
+def test_telegram_shows_life_and_real_formatting(client):
+    """Tagging KREUU on Telegram: 👀 straight away, typing…, then a formatted (not raw **) reply."""
+    import time
+    secret = adapter.webhook_secret("123:ABC")
+    client.post(f"/webhooks/telegram/{secret}", json=upd(60, "@kreuu_bot help"),
+                headers={"x-telegram-bot-api-secret-token": secret})
+    for _ in range(60):
+        if any(m == "sendMessage" for m, _ in client.sent):
+            break
+        time.sleep(0.05)
+    methods = [m for m, _ in client.sent]
+    assert "setMessageReaction" in methods and "sendChatAction" in methods
+    reply = [p for m, p in client.sent if m == "sendMessage"][-1]
+    assert reply["parse_mode"] == "HTML" and "reply_parameters" in reply
+
+
+def test_markdown_becomes_telegram_html_safely():
+    out = adapter.to_html("## Plan\n**Ada** does it, *Chidi* helps\n- 2 < 3 & `code`\n[site](https://kreuu.org)")
+    assert out == ('<b>Plan</b>\n<b>Ada</b> does it, <i>Chidi</i> helps\n• 2 &lt; 3 &amp; <code>code</code>\n'
+                   '<a href="https://kreuu.org">site</a>')
+    assert adapter.to_html("snake_case_name and 2*3*4") == "snake_case_name and 2*3*4"
+    assert adapter.to_html("<script>x</script>") == "&lt;script&gt;x&lt;/script&gt;"
+
+
+def test_naija_padi_is_english_first_and_kreuu_avoids_stock_lines():
+    from app.core.ai import personas, prompts
+    padi = personas.get("padi").instructions if hasattr(personas.get("padi"), "instructions") else str(personas.get("padi"))
+    assert "polished, natural English" in padi and "At most ONE" in padi and "abeg" not in padi.lower()
+    assert "Great\n  question" in prompts.BASE_PERSONA or "Great question" in prompts.BASE_PERSONA.replace("\n  ", " ")
+    assert "too\n  generic" in prompts.BASE_PERSONA or "too generic" in prompts.BASE_PERSONA.replace("\n  ", " ")

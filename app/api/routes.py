@@ -15,6 +15,8 @@ Errors always look like: {"error": "Human-readable message"}.
 """
 from __future__ import annotations
 
+import html
+import re
 from typing import Any
 
 from pathlib import Path
@@ -561,12 +563,16 @@ def discord_callback(state: str = "", guild_id: str = "", code: str = "", error:
     # Discord sends ?code=&guild_id=&state= after "Add to server". With DISCORD_CLIENT_SECRET set,
     # the code is exchanged with Discord to confirm the real server before applying settings.
     if error:
-        return message_page("KREUU wasn't added", "Discord said: " + error[:120] + ". You can try the link again.",
+        return message_page("KREUU wasn't added", "Discord said: " + html.escape(error[:120]) + ". You can try the link again.",
                             ok=False)
     try:
         c.website.complete_discord_setup(state, guild_id, code)
     except FormError as e:
-        return message_page("Something went wrong", str(e), ok=False)
+        c.notifier.event("setup_problem", {"app": "discord", "problem": str(e)[:300], "setup": state[:20],
+                                           "server": guild_id[:25]})
+        code_hint = (f" If KREUU is already in your server, type <b>@KREUU connect {html.escape(state[:20])}</b> in any "
+                     "channel and it will link itself." if re.fullmatch(r"[a-f0-9]{6,20}", state or "") else "")
+        return message_page("Almost there", html.escape(str(e)) + code_hint, ok=False)
     return RedirectResponse(f"/connect/{state}?connected=1", status_code=303)
 
 

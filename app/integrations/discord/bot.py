@@ -194,12 +194,27 @@ class KreuuBot(discord.Client):
             except discord.HTTPException:
                 self._hooks[message.channel.id] = None  # fall back below
         head = f"{p.emoji} " if p.key != "guide" and reply.action != Action.PANEL else ""
-        if reply.unprompted:
-            await message.channel.send(head + parts[0])
-        else:
-            await message.reply(head + parts[0], mention_author=False)
-        for part in parts[1:]:
-            await message.channel.send(part)
+        try:
+            if reply.unprompted:
+                await message.channel.send(head + parts[0])
+            else:
+                try:
+                    await message.reply(head + parts[0], mention_author=False)
+                except discord.HTTPException:   # e.g. no "Read Message History" here: send it plainly
+                    await message.channel.send(f"{message.author.mention} {head}{parts[0]}",
+                                               allowed_mentions=discord.AllowedMentions(users=[message.author]))
+            for part in parts[1:]:
+                await message.channel.send(part)
+        except discord.Forbidden:
+            log.warning("no permission to speak in #%s (%s)", getattr(message.channel, "name", "?"),
+                        getattr(message.guild, "name", "DM"))
+            try:   # tell the person privately instead of staying silent
+                await message.author.send(
+                    f"I can't post in #{getattr(message.channel, 'name', 'that channel')}: I don't have permission to "
+                    "send messages there. A server admin can fix it in the channel's settings → Permissions → KREUU. "
+                    "Here's my reply:\n\n" + parts[0][:1700])
+            except discord.HTTPException:
+                pass
 
 
 def register_commands(bot: KreuuBot) -> None:

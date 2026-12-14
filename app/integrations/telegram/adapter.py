@@ -12,6 +12,7 @@ memory and smart mode. With privacy on it only sees mentions, replies and comman
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import logging
 import re
@@ -241,11 +242,21 @@ def handle_update(update: dict, container) -> None:
     if msg.is_direct is False and not container.engine.is_called(msg) and msg.attachments and not msg.text:
         container.engine.receive(msg)  # remember shared files quietly
         return
-    _call_safe(token, "sendChatAction", {"chat_id": int(msg.group_id), "action": "typing"}) \
-        if container.engine.is_called(msg) else None
-    reply = container.engine.receive(msg)
+    chat_id, mid = int(msg.group_id), int(msg.message_id.rsplit("-", 1)[-1])
+    stop = None
+    if container.engine.is_called(msg):
+        # Show life straight away, like a person would: 👀 on their message, then "typing…" until we answer.
+        if not msg.is_direct:
+            _call_safe(token, "setMessageReaction", {"chat_id": chat_id, "message_id": mid,
+                                                     "reaction": [{"type": "emoji", "emoji": "👀"}]})
+        stop = _keep_typing(token, chat_id)
+    try:
+        reply = container.engine.receive(msg)
+    finally:
+        if stop:
+            stop.set()
     if reply:
-        _send(token, int(msg.group_id), _render(reply), reply_to=int(msg.message_id.rsplit("-", 1)[-1]))
+        _send(token, chat_id, _render(reply), reply_to=mid, rich=True)
 
 
 def _handle_start(container, msg: Message, code: str | None) -> None:
@@ -282,23 +293,84 @@ def _call_safe(token: str, method: str, payload: dict) -> None:
         pass
 
 
+def _keep_typing(token: str, chat_id: int) -> threading.Event:
+    """Telegram's "typing…" lasts 5 seconds; keep it on while KREUU thinks (max ~2 minutes)."""
+    stop = threading.Event()
+
+    def loop():
+        for _ in range(30):
+            _call_safe(token, "sendChatAction", {"chat_id": chat_id, "action": "typing"})
+            if stop.wait(4.5):
+                return
+    threading.Thread(target=loop, daemon=True).start()
+    return stop
+
+
 def _render(reply) -> str:
     from app.core.ai import personas
     p = personas.get(reply.persona)
     head = f"{p.emoji} " if reply.persona != "guide" else ""
-    return head + reply.text.replace("**", "")
+    return head + reply.text
 
 
-def _send(token: str, chat_id: int, text: str, reply_to: int | None = None) -> None:
-    for i in range(0, len(text), 4000):
-        payload = {"chat_id": chat_id, "text": text[i:i + 4000]}
+def to_html(md: str) -> str:
+    """The AI writes Markdown; Telegram shows a small set of HTML. Bold, italics, code, links,
+    headings and bullets come through properly instead of as raw ** and #."""
+    out, code = [], False
+    for line in md.split("\n"):
+        if line.strip().startswith("```"):
+            out.append("</code></pre>" if code else "<pre><code>")
+            code = not code
+            continue
+        if code:
+            out.append(html.escape(line))
+            continue
+        t = html.escape(line)
+        t = re.sub(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", r"<b>\1</b>", t)
+        t = re.sub(r"^(\s*)[-*+]\s+", r"\1• ", t)
+        t = re.sub(r"`([^`\n]+)`", r"<code>\1</code>", t)
+        t = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: f"<b>{m.group(1) or m.group(2)}</b>", t)
+        t = re.sub(r"(?<![\w*])\*(?!\s)([^*\n]+?)\*(?![\w*])|(?<!\w)_(?!\s)([^_\n]+?)_(?!\w)",
+                   lambda m: f"<i>{m.group(1) or m.group(2)}</i>", t)
+        t = re.sub(r"~~(.+?)~~", r"<s>\1</s>", t)
+        t = re.sub(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)", r'<a href="\2">\1</a>', t)
+        out.append(t)
+    if code:
+        out.append("</code></pre>")
+    return "\n".join(out)
+
+
+def _pieces(text: str, limit: int = 3800) -> list[str]:
+    """Split on paragraph or line breaks so formatting is never cut in half."""
+    parts = []
+    while len(text) > limit:
+        cut = max(text.rfind("\n\n", 0, limit), text.rfind("\n", 0, limit))
+        cut = cut if cut > limit // 2 else limit
+        parts.append(text[:cut])
+        text = text[cut:].lstrip("\n")
+    return parts + [text] if text else parts
+
+
+def _send(token: str, chat_id: int, text: str, reply_to: int | None = None, rich: bool = False) -> None:
+    for i, part in enumerate(_pieces(text)):
+        payload = {"chat_id": chat_id, "text": part, "link_preview_options": {"is_disabled": True}}
+        if rich:
+            payload.update(text=to_html(part), parse_mode="HTML")
         if reply_to and i == 0:
             payload["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
         try:
             _call(token, "sendMessage", payload)
         except Exception:
-            log.exception("telegram send failed")
-            break
+            if not rich:
+                log.exception("telegram send failed")
+                break
+            try:   # formatting Telegram didn't accept: send the same words as plain text
+                payload.pop("parse_mode", None)
+                payload["text"] = part.replace("**", "")
+                _call(token, "sendMessage", payload)
+            except Exception:
+                log.exception("telegram send failed")
+                break
 
 
 if __name__ == "__main__":  # manual re-run of the automatic setup
