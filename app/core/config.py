@@ -47,7 +47,7 @@ class Settings:
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     ai_timeout_seconds: float = 45.0
-    ai_max_output_tokens: int = 700
+    ai_max_output_tokens: int = 2048
     ai_fallback_models: tuple[str, ...] = ()   # tried in order when the main model is out of quota
 
     # Storage: sqlite:///path.db (default) or postgresql://user:pass@host/db
@@ -121,7 +121,7 @@ def load_settings() -> Settings:
         openai_api_key=_env("OPENAI_API_KEY"),
         openai_base_url=_env("OPENAI_BASE_URL", "https://api.openai.com/v1"),
         ai_timeout_seconds=float(_env("KREUU_AI_TIMEOUT", "45")),
-        ai_max_output_tokens=int(_env("KREUU_AI_MAX_TOKENS", "700")),
+        ai_max_output_tokens=int(_env("KREUU_AI_MAX_TOKENS", "2048")),
         ai_fallback_models=tuple(m.strip() for m in _env("KREUU_AI_FALLBACK_MODELS").split(",") if m.strip()),
         database_url=_env("DATABASE_URL", "sqlite:///kreuu.db"),
         jwt_secret=_env("KREUU_JWT_SECRET", "change-me"),

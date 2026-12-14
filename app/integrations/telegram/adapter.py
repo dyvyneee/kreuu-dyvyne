@@ -37,7 +37,7 @@ def _call(token: str, method: str, payload: dict) -> dict:
 
 # The same commands as KREUU's Discord slash commands, shown in Telegram's "/" menu.
 COMMANDS = [("help", "What KREUU can do"), ("catchup", "What did I miss?"), ("summary", "Summarise the recent chat"),
-            ("recap", "Recap a period, e.g. /recap last 30 days"), ("decisions", "What have we decided?"),
+            ("recap", "Recap a period, e.g. /recap last 30 days"), ("decisions", "What have we decided?"), ("export", "Progress report: decisions + to-dos"),
             ("actions", "Action items and who's doing what"), ("search", "Search 90 days, e.g. /search budget"),
             ("news", "Live news, e.g. /news Nigeria tech"), ("remind", "e.g. /remind us Friday 6pm to submit"),
             ("panel", "Several personalities weigh in on a question"),
@@ -45,7 +45,7 @@ COMMANDS = [("help", "What KREUU can do"), ("catchup", "What did I miss?"), ("su
             ("smart", "Jump in when useful"), ("connect", "Link this group to your kreuu.org setup")]
 # command -> (text without extra words, text with extra words). "{}" is where the extra words go.
 COMMAND_TEXT = {"help": ("help", None), "catchup": ("catch me up", None), "summary": ("summarise the chat", None),
-                "recap": ("recap this week", "recap {}"), "decisions": ("what have we decided?", None),
+                "recap": ("recap this week", "recap {}"), "decisions": ("what have we decided?", None), "export": ("export", None),
                 "actions": ("action items", None), "search": (None, "when did we talk about {}"),
                 "news": ("what's happening in the world now?", "latest news on {}"),
                 "remind": (None, "remind {}"), "panel": (None, "panel: {}"),
@@ -84,13 +84,19 @@ def to_message(update: dict, bot_username: str = "", token: str = "") -> Message
         text = re.sub(rf"@{re.escape(bot_username)}\b", "@KREUU", text, flags=re.I)
     replied = m.get("reply_to_message") or {}
     reply_to = replied.get("from", {})
+    reply_text = (replied.get("text") or replied.get("caption") or "")[:2000]
+    if ("document" in replied or "photo" in replied) and not attachments and token \
+            and re.search(r"@KREUU\b", text, re.I):
+        # "@KREUU summarise this" as a reply to a file: read that file
+        attachments = _attachments(replied, token)
+        reply_text = reply_text or "📎 shared " + ", ".join(a.name for a in attachments)
     return Message(
         platform="telegram", group_id=str(chat["id"]), author_id=str(sender.get("id", "")),
         author_name=sender.get("first_name") or sender.get("username") or "Someone",
         text=text, message_id=f"tg-{chat['id']}-{m['message_id']}", is_bot=bool(sender.get("is_bot")),
         replies_to_bot=bool(reply_to.get("is_bot")) and (not bot_username or reply_to.get("username") == bot_username),
         is_direct=chat.get("type") == "private", ts=int(m.get("date") or now()),
-        attachments=attachments, reply_to_text=(replied.get("text") or replied.get("caption") or "")[:2000],
+        attachments=attachments, reply_to_text=reply_text,
         reply_target=str(chat["id"]),
     )
 

@@ -215,3 +215,40 @@ def test_telegram_removal_schedules_deletion(client, monkeypatch):
     adapter.handle_update(back, c)
     assert c.store.removed_groups() == []
 
+
+
+def test_export_progress_report_in_chat_and_share_page(client, monkeypatch):
+    from app.core.container import get_container
+    from app.core.ai.types import ActionItem
+    c = get_container()
+    h, _ = signin(client, monkeypatch)
+    sid = client.post("/api/v1/setups", headers=h, json={"app": "telegram", "group_name": "Crew"}).json()["setup_id"]
+    assert client.post(f"/api/v1/account/groups/{sid}/progress", headers=h).json()["ready"] is False
+    c.store.complete_setup(sid, "telegram:-77", "Final year crew")
+    c.store.add_decision(Decision(group_key="telegram:-77", text="Present on Friday", decided_by="Ada"))
+    c.store.add_action_item(ActionItem(group_key="telegram:-77", task="Send the deck", owner="Chidi", due="Thu"))
+
+    # in chat: no AI call needed, and it says how to get a shareable page
+    r = c.engine.receive(Message(platform="telegram", group_id="-77", author_id="1", author_name="Ada",
+                                 text="@KREUU export", ts=int(time.time()), is_direct=True))
+    assert "Present on Friday" in r.text and "Send the deck → Chidi" in r.text and "My groups" in r.text
+
+    # dashboard
+    p = client.post(f"/api/v1/account/groups/{sid}/progress", headers=h).json()
+    assert p["name"] == "Final year crew" and p["decisions"][0]["text"] == "Present on Friday"
+    assert p["open"][0]["owner"] == "Chidi" and "- [ ] Send the deck" in p["markdown"] and p["share_url"] == ""
+
+    # owner switches the read-only page on
+    url = client.post(f"/api/v1/account/groups/{sid}/share", headers=h, json={"on": True}).json()["share_url"]
+    path = "/" + url.split("://", 1)[1].split("/", 1)[1]
+    page = client.get(path)
+    assert page.status_code == 200 and "Present on Friday" in page.text and "noindex" in page.headers["x-robots-tag"]
+    r = c.engine.receive(Message(platform="telegram", group_id="-77", author_id="1", author_name="Ada",
+                                 text="@KREUU progress report", ts=int(time.time()) + 5, is_direct=True))
+    assert url in r.text
+    # another account can't read or share it; switching off kills the link
+    h2, _ = signin(client, monkeypatch, "eve@x.co")
+    assert client.post(f"/api/v1/account/groups/{sid}/progress", headers=h2).status_code in (403, 404, 422)
+    client.post(f"/api/v1/account/groups/{sid}/share", headers=h, json={"on": False})
+    assert client.get(path).status_code == 404
+    assert "Disallow: /p/" in client.get("/robots.txt").text

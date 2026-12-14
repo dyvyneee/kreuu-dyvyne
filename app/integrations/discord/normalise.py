@@ -34,6 +34,18 @@ async def to_message(message, bot_user, is_our_webhook=lambda _id: False) -> Mes
                 data = None
         attachments.append(Attachment(name=a.filename, mime=a.content_type or "", data=data, url=a.url,
                                       size=a.size or 0))
+    called = bot_user in getattr(message, "mentions", []) or replies_to_bot
+    if not attachments and called and ref is not None and getattr(ref, "resolved", None) is not None:
+        # "@KREUU summarise this" as a reply to someone's file: read that file
+        for a in getattr(ref.resolved, "attachments", []) or []:
+            data = None
+            if (a.size or 0) <= MAX_FILE:
+                try:
+                    data = await a.read()
+                except Exception:
+                    data = None
+            attachments.append(Attachment(name=a.filename, mime=a.content_type or "", data=data, url=a.url,
+                                          size=a.size or 0))
     return Message(
         platform="discord",
         group_id=str(message.channel.id) if is_dm else str(message.guild.id),

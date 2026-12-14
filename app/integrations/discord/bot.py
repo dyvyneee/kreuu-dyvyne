@@ -247,6 +247,10 @@ def register_commands(bot: KreuuBot) -> None:
     async def decisions(inter: discord.Interaction):
         await run(inter, "what have we decided?")
 
+    @tree.command(name="export", description="Progress report: decisions and to-dos, ready to share")
+    async def export(inter: discord.Interaction):
+        await run(inter, "export")
+
     @tree.command(name="panel", description="Researcher, Challenger and Guide weigh in together")
     async def panel(inter: discord.Interaction, question: str):
         await run(inter, f"panel: {question}")

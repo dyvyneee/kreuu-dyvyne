@@ -42,7 +42,8 @@ class Action(str, Enum):
     NEWS = "news"                # live news and updates
     READ = "read"                # read a link or a document
     REMIND = "remind"            # "remind us Friday at 6pm to submit"
-    BACKFILL = "backfill"        # read the group's older history (Discord)
+    BACKFILL = "backfill"
+    EXPORT = "export"            # progress report: decisions + action items        # read the group's older history (Discord)
 
 
 @dataclass
