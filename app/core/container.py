@@ -56,6 +56,7 @@ def build(settings: Settings | None = None) -> Container:
     from app.services.manage import ManageService
     manage = ManageService(store, website, notifier, settings.daily_group_limit, settings.removed_group_days)
     website.manage = manage
+    engine.share_link = manage.share_url
     from app.services.accounts import AccountService
     accounts = AccountService(store, notifier, list(settings.admin_emails))
     return Container(settings, store, engine, auth, website, notifier, support, lifecycle, manage, accounts)

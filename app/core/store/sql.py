@@ -85,6 +85,8 @@ SCHEMA = [
         token_hash TEXT PRIMARY KEY, email TEXT NOT NULL, role TEXT NOT NULL,
         created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL)""",
     "CREATE INDEX IF NOT EXISTS ix_sessions_email ON sessions (email)",
+    """CREATE TABLE IF NOT EXISTS group_shares (
+        group_key TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, created_at BIGINT NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS email_codes (
         email TEXT PRIMARY KEY, code_hash TEXT NOT NULL, expires_at BIGINT NOT NULL,
         attempts INTEGER NOT NULL DEFAULT 0)""",
@@ -394,7 +396,7 @@ class SQLStore:
         counts = {"messages": self.clear_messages(group_key),
                   "decisions": self.clear_decisions(group_key),
                   "action_items": self.clear_action_items(group_key)}
-        for table in ("reminders", "usage", "group_settings", "group_lifecycle"):
+        for table in ("reminders", "usage", "group_settings", "group_lifecycle", "group_shares"):
             self._exec(f"DELETE FROM {table} WHERE group_key=?", (group_key,))
         self._exec("UPDATE setups SET status='deleted' WHERE group_key=?", (group_key,))
         return counts
@@ -482,6 +484,21 @@ class SQLStore:
 
     def update_signup_data(self, signup_id: str, data: dict) -> None:
         self._exec("UPDATE signups SET data=? WHERE id=?", (json.dumps(data), signup_id))
+
+    # -- read-only progress pages ---------------------------------------------------
+    def share_token(self, group_key: str) -> str:
+        rows = self._rows("SELECT token FROM group_shares WHERE group_key=?", (group_key,))
+        return rows[0][0] if rows else ""
+
+    def set_share_token(self, group_key: str, token: str) -> None:
+        """A new token replaces the old one (old links stop working). '' switches sharing off."""
+        self._exec("DELETE FROM group_shares WHERE group_key=?", (group_key,))
+        if token:
+            self._exec("INSERT INTO group_shares (group_key, token, created_at) VALUES (?,?,?)", (group_key, token, now()))
+
+    def group_for_share(self, token: str) -> str:
+        rows = self._rows("SELECT group_key FROM group_shares WHERE token=?", (token,))
+        return rows[0][0] if rows else ""
 
     def update_setup_data(self, setup_id: str, data: dict) -> None:
         self._exec("UPDATE setups SET data=? WHERE id=?", (json.dumps(data), setup_id))

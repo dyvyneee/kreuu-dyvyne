@@ -15,6 +15,8 @@ Errors always look like: {"error": "Human-readable message"}.
 """
 from __future__ import annotations
 
+import html
+import re
 from typing import Any
 
 from pathlib import Path
@@ -205,6 +207,55 @@ async def account_group_forget(setup_id: str, request: Request, c: Container = D
         return c.manage.forget_setup(c.manage.owned(me["email"], setup_id))
     except FormError as e:
         return err(str(e), 422)
+
+
+@router.post("/api/v1/account/groups/{setup_id}/progress")
+async def account_group_progress(setup_id: str, request: Request, c: Container = Depends(get_container)):
+    me = _me(request, c)
+    if not me:
+        return err("Please sign in again.", 401)
+    try:
+        return c.manage.progress_setup(c.manage.owned(me["email"], setup_id))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/account/groups/{setup_id}/share")
+async def account_group_share(setup_id: str, request: Request, c: Container = Depends(get_container)):
+    me = _me(request, c)
+    if not me:
+        return err("Please sign in again.", 401)
+    d = await body(request)
+    try:
+        return c.manage.share_setup(c.manage.owned(me["email"], setup_id), bool(d.get("on", True)))
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.post("/api/v1/manage/progress")
+async def manage_progress(request: Request, c: Container = Depends(get_container)):
+    d = await body(request)
+    try:
+        s = c.manage._setup(str(d.get("key", "")))
+        return c.manage.share_setup(s, bool(d["on"])) if "on" in d else c.manage.progress_setup(s)
+    except FormError as e:
+        return err(str(e), 422)
+
+
+@router.get("/p/{token}", response_class=HTMLResponse, include_in_schema=False)
+def progress_page(token: str, c: Container = Depends(get_container)):
+    """Read-only decisions & progress page a group's owner chose to share."""
+    from app.services import progress
+    gk = c.store.group_for_share(token) if 16 <= len(token) <= 64 else ""
+    if not gk:
+        return HTMLResponse("<!doctype html><meta name=robots content=noindex><title>KREUU</title>"
+                            "<p style='font:16px system-ui;padding:40px'>This page isn't shared any more. "
+                            "Ask the group's owner for a new link.</p>", status_code=404)
+    name = next((s.get("connected_name") or s.get("group_name", "") for s in c.store.setups(2000)
+                 if s.get("group_key") == gk and s.get("status") == "connected"), "")
+    return HTMLResponse(progress.to_page(progress.build(c.store, gk, name)),
+                        headers={"x-robots-tag": "noindex, nofollow", "cache-control": "no-store",
+                                 "referrer-policy": "no-referrer"})
 
 
 @router.post("/api/v1/account/signout")
@@ -512,12 +563,16 @@ def discord_callback(state: str = "", guild_id: str = "", code: str = "", error:
     # Discord sends ?code=&guild_id=&state= after "Add to server". With DISCORD_CLIENT_SECRET set,
     # the code is exchanged with Discord to confirm the real server before applying settings.
     if error:
-        return message_page("KREUU wasn't added", "Discord said: " + error[:120] + ". You can try the link again.",
+        return message_page("KREUU wasn't added", "Discord said: " + html.escape(error[:120]) + ". You can try the link again.",
                             ok=False)
     try:
         c.website.complete_discord_setup(state, guild_id, code)
     except FormError as e:
-        return message_page("Something went wrong", str(e), ok=False)
+        c.notifier.event("setup_problem", {"app": "discord", "problem": str(e)[:300], "setup": state[:20],
+                                           "server": guild_id[:25]})
+        code_hint = (f" If KREUU is already in your server, type <b>@KREUU connect {html.escape(state[:20])}</b> in any "
+                     "channel and it will link itself." if re.fullmatch(r"[a-f0-9]{6,20}", state or "") else "")
+        return message_page("Almost there", html.escape(str(e)) + code_hint, ok=False)
     return RedirectResponse(f"/connect/{state}?connected=1", status_code=303)
 
 
@@ -639,7 +694,7 @@ def public_file(name: str, c: Container = Depends(get_container)):
     base = c.settings.public_base_url.rstrip("/")
     if name == "robots.txt":
         return PlainTextResponse("User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\nDisallow: /connect/\n"
-                                 f"Disallow: /go/\n\nSitemap: {base}/sitemap.xml\n")
+                                 f"Disallow: /go/\nDisallow: /p/\n\nSitemap: {base}/sitemap.xml\n")
     if name == "sitemap.xml":
         pages = ["", "privacy", "terms"]
         urls = "".join(f"<url><loc>{base}/{p}</loc></url>" for p in pages)

@@ -720,6 +720,17 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 .dash-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
 .dash-toggles label{display:flex;gap:10px;align-items:center;padding:6px 0;font-size:.95rem}.dash-toggles input{width:18px;height:18px;accent-color:#2F5D24}
 .dash-actions{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.dash-msg{font-size:.9rem;color:var(--muted)}
+.dash-prog{margin-top:18px;border-top:1px solid #EDF3E0;padding-top:12px}.dash-prog>summary{cursor:pointer;font-weight:650}
+.dash-count{display:inline-block;min-width:22px;padding:1px 7px;margin-left:4px;border-radius:99px;background:#E6F5CF;color:#2F5D24;font-size:.8rem;text-align:center}
+.dash-prog h3{font-size:.95rem;margin:16px 0 8px}.dash-prog h3 small{color:var(--muted);font-weight:500;margin-left:4px}
+.dash-list{margin:0;padding-left:20px}.dash-prog .dash-list li{margin:0 0 10px;padding-bottom:0;line-height:1.4}.dash-list li span{display:block;color:var(--muted);font-size:.84rem}
+.dash-list.todo{list-style:none;padding-left:0}.dash-list.todo li{padding-left:22px;position:relative}
+.dash-list.todo li::before{content:"";position:absolute;left:0;top:5px;width:13px;height:13px;border:2px solid #9DB58A;border-radius:4px}
+.dash-list.todo li.done b{color:var(--muted);text-decoration:line-through}.dash-list.todo li.done::before{background:#2F5D24;border-color:#2F5D24}
+.dash-share{margin-top:16px;padding:14px;border-radius:14px;background:#F6FBEE}.dash-share p{margin:0 0 10px;font-size:.88rem}
+.dash-link{display:flex;gap:8px;margin-bottom:8px}.dash-link .input{flex:1;min-width:0;font-size:.85rem}
+.dash-share .dash-actions{flex-wrap:wrap}
+@media(max-width:520px){.dash-link{flex-direction:column}}
 .dash-more{margin-top:18px;border-top:1px solid #EDF3E0;padding-top:12px}.dash-more summary{cursor:pointer;font-weight:600;font-size:.92rem}
 .dash-more p{margin:6px 0 12px;font-size:.85rem;color:var(--muted)}.dash-more .btn{margin-top:10px}
 .dash-card>.btn{margin:0 0 18px}
@@ -2217,7 +2228,7 @@ function startPendulum(){ if (pendulumStarted) return; pendulumStarted = true; t
 const OPT = {
   apps:[['discord','Discord','Live now','now',true],['telegram','Telegram','Live now','now',true],['slack','Slack','Planned','later',false],['whatsapp','WhatsApp','When Meta’s rules allow','later',false]],
   types:[['study','Study group','Revision, assignments, projects'],['startup','Startup or business team','Ideas, plans, early customers'],['hackathon','Hackathon team','Short deadlines, fast decisions'],['research','Research group','Literature, methods, findings'],['community','Community or organisation','Members, events, shared work'],['other','Something else','Any group with ideas to keep']],
-  personas:[['guide','🧭 Guide','Calm and clear, brings everyone along'],['challenger','⚔️ Challenger','Kindly finds the weak spots early'],['hype','🌻 Hype','Warm, encouraging, keeps the energy up'],['researcher','🔬 Researcher','Facts first, careful and structured'],['scribe','📝 Scribe','Quiet note-taker for decisions and tasks'],['coach','🎯 Coach','Keeps the group accountable to its goals'],['padi','🇳🇬 Naija Padi','Friendly Nigerian vibe, light Pidgin, still sharp']],
+  personas:[['guide','🧭 Guide','Calm and clear, brings everyone along'],['challenger','⚔️ Challenger','Kindly finds the weak spots early'],['hype','🌻 Hype','Warm, encouraging, keeps the energy up'],['researcher','🔬 Researcher','Facts first, careful and structured'],['scribe','📝 Scribe','Quiet note-taker for decisions and tasks'],['coach','🎯 Coach','Keeps the group accountable to its goals'],['padi','🇳🇬 Naija Padi','Warm Nigerian energy, polished English, sharp']],
   speak:[['smart','Jump in when it can help','Speaks up for open questions, when you’re stuck, and when you make a decision'],['mention','Only when mentioned','KREUU stays quiet until someone types @KREUU'],['decisions','When mentioned, and when it spots a decision','It also offers to log decisions it notices']],
   helps:[['answer','Answer questions'],['research','Research and bring facts'],['summarise','Summarise and catch people up'],['decisions','Track decisions and action points'],['challenge','Challenge ideas kindly'],['organise','Help organise the project']]
 };
@@ -2641,6 +2652,8 @@ function dashCard(g){
       <label class="field"><span>Notes for KREUU <i>(optional)</i></span><textarea class="input" name="notes" rows="3" maxlength="500" placeholder="e.g. We're a final-year project team. Keep answers short and remind us of deadlines.">${esc(s.notes)}</textarea></label>
       <div class="dash-actions"><button class="btn btn-primary" type="submit">Save changes</button><span class="dash-msg" role="status"></span></div>
     </form></details>
+    ${g.status === 'connected' ? `<details class="dash-prog"><summary>Decisions &amp; to-dos${g.stats && g.stats.decisions ? ` <span class="dash-count">${g.stats.decisions}</span>` : ''}</summary>
+      <div class="dash-prog-body" aria-live="polite"><p class="dash-note">Loading…</p></div></details>` : ''}
     <details class="dash-more"><summary>More options</summary>
       ${g.stats ? '<button type="button" class="btn btn-ghost dash-forget">Clear KREUU’s memory of this group</button><p>Deletes the chat, files, decisions and tasks KREUU kept. Your settings stay.</p>' : ''}
       ${g.mode === 'key' ? '<button type="button" class="btn btn-ghost dash-hide">Remove from this device</button><p>Hides this group here.</p>' : '<p>To remove KREUU completely, remove it from the group in '+app+'. Everything it kept is deleted 30 days later.</p>'}
@@ -2658,6 +2671,54 @@ function dashCard(g){
   const fg = $('.dash-forget', el); if (fg) fg.onclick = async () => {
     if (!confirm('Clear everything KREUU remembers about this group? This can’t be undone.')) return;
     try { await call('/forget', {}); toast('KREUU’s memory of this group was cleared.'); openDashboard(); } catch(ex){ toast(esc(ex.message)); } };
+  const pr = $('.dash-prog', el);
+  if (pr){
+    const box = $('.dash-prog-body', pr);
+    const progCall = body => g.mode === 'account'
+      ? authApi(`/api/v1/account/groups/${g.setup_id}/${body ? 'share' : 'progress'}`, body || {})
+      : api('/api/v1/manage/progress', {key: g.key, ...(body || {})});
+    const li = (main, sub) => `<li><b>${esc(main)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</li>`;
+    const draw = d => {
+      if (!d.ready){ box.innerHTML = `<p class="dash-note">${esc(d.message)}</p>`; return; }
+      const dec = d.decisions.map(x => li(x.text, [x.by, x.day].filter(Boolean).join(' · '))).join('');
+      const todo = d.open.map(x => li(x.task, [x.owner, x.due && 'due ' + x.due].filter(Boolean).join(' · '))).join('');
+      const done = d.done.map(x => `<li class="done"><b>${esc(x.task)}</b></li>`).join('');
+      box.innerHTML = `
+        <h3>Decisions <small>${d.decisions.length}</small></h3>
+        ${dec ? `<ol class="dash-list">${dec}</ol>` : '<p class="dash-note">None yet. When the group agrees on something, say <code>@KREUU log that</code>.</p>'}
+        <h3>To do <small>${d.open.length}</small></h3>
+        ${todo ? `<ul class="dash-list todo">${todo}</ul>` : '<p class="dash-note">Nothing open. After a planning chat, ask <code>@KREUU action items</code>.</p>'}
+        ${done ? `<h3>Done <small>${d.done.length}</small></h3><ul class="dash-list todo">${done}</ul>` : ''}
+        <div class="dash-share">
+          <p>${d.share_url ? 'Anyone with this link can read this page (read-only). Make a new link if it reaches the wrong people.'
+            : 'Get a read-only page of these decisions and to-dos to share with a lecturer, client or new member, or to save as a PDF.'}</p>
+          ${d.share_url ? `<div class="dash-link"><input class="input" readonly value="${esc(d.share_url)}" aria-label="Share link"><button type="button" class="btn btn-primary" data-act="copy">Copy link</button></div>` : ''}
+          <div class="dash-actions">
+            ${d.share_url ? `<a class="btn btn-ghost" href="${esc(d.share_url)}" target="_blank" rel="noopener">Open page</a>
+              <button type="button" class="btn btn-ghost" data-act="new">Make a new link</button>
+              <button type="button" class="btn btn-ghost" data-act="off">Stop sharing</button>`
+            : '<button type="button" class="btn btn-primary" data-act="on">Create share link</button>'}
+            <button type="button" class="btn btn-ghost" data-act="md">Copy as text</button>
+          </div><span class="dash-msg" role="status"></span></div>`;
+      const m = $('.dash-msg', box);
+      box.onclick = async e => {
+        const act = e.target.dataset && e.target.dataset.act; if (!act) return;
+        if (act === 'copy' || act === 'md'){
+          try { await navigator.clipboard.writeText(act === 'md' ? d.markdown : d.share_url); m.textContent = act === 'md' ? 'Copied. Paste it into Notion, Google Docs or WhatsApp.' : 'Link copied.'; }
+          catch(_){ m.textContent = 'Copy didn’t work here. Select the text and copy it yourself.'; }
+          return; }
+        if (act === 'off' && !confirm('Stop sharing? The current link will stop working.')) return;
+        if (act === 'new' && !confirm('Make a new link? The old one will stop working.')) return;
+        e.target.disabled = true;
+        try { const r = await progCall({on: act !== 'off'}); d.share_url = r.share_url; draw(d);
+          $('.dash-msg', box).textContent = act === 'off' ? 'Sharing is off. The old link no longer works.' : 'Link ready. Only people you send it to can open it.'; }
+        catch(ex){ m.textContent = ex.message; e.target.disabled = false; } };
+    };
+    let loaded = false;
+    pr.addEventListener('toggle', async () => {
+      if (!pr.open || loaded) return; loaded = true;
+      try { draw(await progCall()); } catch(ex){ loaded = false; box.innerHTML = `<p class="dash-note">${esc(ex.message)}</p>`; } });
+  }
   const hd = $('.dash-hide', el); if (hd) hd.onclick = () => { setKeys(getKeys().filter(x => x !== g.key)); el.remove(); };
   return el;
 }
@@ -2689,7 +2750,7 @@ function dashCard(g){
   const PERSONAS = [['guide','🧭','Guide','Calm and clear, brings everyone along'],['challenger','⚔️','Challenger','Kindly finds the weak spots early'],
     ['hype','🌻','Hype','Warm, encouraging, keeps the energy up'],['researcher','🔬','Researcher','Facts first, careful and structured'],
     ['scribe','📝','Scribe','Quiet note-taker for decisions and tasks'],['coach','🎯','Coach','Keeps the group accountable'],
-    ['padi','🇳🇬','Naija Padi','Friendly Nigerian vibe, light Pidgin, still sharp']];
+    ['padi','🇳🇬','Naija Padi','Warm Nigerian energy, polished English, sharp']];
   $('#sPersonas').innerHTML = PERSONAS.map(([k,e,n],i) => `<label><input type="radio" name="sPersona" value="${k}"${i?'':' checked'}><span>${e} ${n}</span></label>`).join('')
     + '<p class="s-persona-note" id="sPersonaNote">'+PERSONAS[0][3]+'</p>';
   form.addEventListener('change', e => { if (e.target.name==='sPersona'){ const p = PERSONAS.find(x=>x[0]===e.target.value); $('#sPersonaNote').textContent = p[3]; } });

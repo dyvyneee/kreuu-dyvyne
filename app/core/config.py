@@ -25,6 +25,28 @@ def _public_url() -> str:
     return os.environ.get("RENDER_EXTERNAL_URL", "") or "http://localhost:8000"
 
 
+def fix_url(value: str) -> str:
+    """Forgive the usual copy-paste slips in an address: quotes, spaces, a lost "h" ("ttps://"),
+    a missing scheme or colon. Returns "" if it still isn't a web address."""
+    v = (value or "").strip().strip("\"'<> ").strip()
+    if not v:
+        return ""
+    v = re.sub(r"^(?:h?t?t?ps?|https?)(:?//|:/|:)", lambda m: "http://" if m.group(0).lower().startswith("http:")
+               else "https://", v, flags=re.I)
+    if not re.match(r"https?://", v, re.I):
+        v = "https://" + v.lstrip("/")
+    return v if re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?(/\S*)?", v) else ""
+
+
+def _redirect_uri() -> str:
+    """Discord's 'come back to KREUU' address. A typo here silently breaks every Discord setup,
+    so fix slips, and fall back to our own callback if the value is unusable."""
+    raw = _env("DISCORD_REDIRECT_URI")
+    if not raw:
+        return ""
+    return fix_url(raw) or _public_url().rstrip("/") + "/api/v1/discord/callback"
+
+
 def _load_dotenv(path: str = ".env") -> None:
     """Tiny .env loader so nobody has to install python-dotenv."""
     if not os.path.exists(path):
@@ -47,7 +69,7 @@ class Settings:
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
     ai_timeout_seconds: float = 45.0
-    ai_max_output_tokens: int = 700
+    ai_max_output_tokens: int = 2048
     ai_fallback_models: tuple[str, ...] = ()   # tried in order when the main model is out of quota
 
     # Storage: sqlite:///path.db (default) or postgresql://user:pass@host/db
@@ -121,7 +143,7 @@ def load_settings() -> Settings:
         openai_api_key=_env("OPENAI_API_KEY"),
         openai_base_url=_env("OPENAI_BASE_URL", "https://api.openai.com/v1"),
         ai_timeout_seconds=float(_env("KREUU_AI_TIMEOUT", "45")),
-        ai_max_output_tokens=int(_env("KREUU_AI_MAX_TOKENS", "700")),
+        ai_max_output_tokens=int(_env("KREUU_AI_MAX_TOKENS", "2048")),
         ai_fallback_models=tuple(m.strip() for m in _env("KREUU_AI_FALLBACK_MODELS").split(",") if m.strip()),
         database_url=_env("DATABASE_URL", "sqlite:///kreuu.db"),
         jwt_secret=_env("KREUU_JWT_SECRET", "change-me"),
@@ -152,7 +174,7 @@ def load_settings() -> Settings:
         discord_bot_token=_env("DISCORD_BOT_TOKEN"),
         discord_client_id=_env("DISCORD_CLIENT_ID"),
         discord_client_secret=_env("DISCORD_CLIENT_SECRET"),
-        discord_redirect_uri=_env("DISCORD_REDIRECT_URI"),
+        discord_redirect_uri=_redirect_uri(),
         discord_permissions=_env("DISCORD_PERMISSIONS", "277562379328"),
         telegram_bot_token=re.sub(r"^bot(?=\d)", "", _env("TELEGRAM_BOT_TOKEN").strip("\"' ")),  # forgive quotes / "bot" prefix
         telegram_webhook_secret=_env("TELEGRAM_WEBHOOK_SECRET"),

@@ -53,13 +53,25 @@ STUCK = re.compile(r"\b(idk|i don'?t know|not sure|confused|no idea|going (round
 LIVE_HINT = re.compile(r"\b(today|tonight|this (week|month|year)|latest|current(ly)?|right now|recent(ly)?|news|"
                        r"price|cost|rate|exchange|score|who won|won the|election|weather|stock|naira|dollar|"
                        r"20[2-3]\d|update)\b", re.I)
-FREE_ACTIONS = {Action.HELP, Action.LIST_DECISIONS, Action.FORGET, Action.PERSONA, Action.MODE,
+FREE_ACTIONS = {Action.EXPORT, Action.HELP, Action.LIST_DECISIONS, Action.FORGET, Action.PERSONA, Action.MODE,
                 Action.CONNECT, Action.BACKFILL}   # no AI call, so they never count towards the daily limit
 ONE_OFF_PERSONA = re.compile(r"\b(ask|as|from|let|hear from|what does|what would)\s+(the\s+)?(\w[\w' ]{2,20})", re.I)
 
 # How readily each talkativeness level speaks unprompted.
 #   cooldown: seconds since KREUU last spoke · gap: human messages since then · score: trigger strength
-TALK = {"low": (600, 6, 3), "medium": (240, 4, 2), "high": (90, 3, 2)}
+# talkativeness -> (seconds since KREUU last spoke, human messages since, score needed)
+TALK = {"low": (300, 4, 3), "medium": (90, 2, 2), "high": (40, 1, 1)}
+# Actions that keep their meaning even when a file is attached ("@KREUU remind us…" with a PDF stays a reminder).
+KEEP_ACTION_WITH_FILES = {Action.HELP, Action.PERSONA, Action.MODE, Action.FORGET, Action.CONNECT, Action.BACKFILL,
+                          Action.REMIND, Action.LOG_DECISION, Action.LIST_DECISIONS, Action.NEWS, Action.SEARCH}
+FILE_REF = re.compile(r"\b(it|this|that|these|those|above)\b|\b(doc|docs|document|pdf|file|attachment|slides?|deck|"
+                      r"sheet|spreadsheet|paper|report|notes|essay|cv|resume|contract|proposal|screenshot|image|"
+                      r"picture|photo)\b", re.I)
+# Questions in English, Pidgin, Yoruba, Igbo, Hausa, French… don't always end with "?".
+QUESTION_WORDS = re.compile(
+    r"\b(who|what|when|where|why|how|which|should|could|can|would|is it|are we|do we|does anyone|anyone|any idea|"
+    r"wetin|abeg|how we go|una|which one|who get|shey|se|kini|bawo|kedu|ina|yaya|me yasa|est-ce|pourquoi|comment)\b",
+    re.I)
 
 
 class KreuuEngine:
@@ -85,16 +97,24 @@ class KreuuEngine:
         self.context_char_budget = context_char_budget
         self.max_tokens = max_tokens
         self.on_connect = on_connect  # (setup_code, group_key, group_name) -> GroupSettings
+        self.share_link = None        # group_key -> URL of its share page, or "" (set by the container)
 
     # ================================================================ public
     def receive(self, msg: Message) -> Reply | None:
         """Main entry point for every incoming message."""
-        if msg.is_bot or not msg.text.strip():
+        if msg.is_bot or not (msg.text.strip() or msg.attachments):
             return None
+        file_only = not msg.text.strip()
+        if file_only:
+            # A PDF/Word/image shared with no words (or a long paste Discord turned into message.txt):
+            # remember it, and note it in the chat so "@KREUU summarise the doc" later finds it.
+            msg.text = "📎 shared " + ", ".join(a.name or "a file" for a in msg.attachments)
         settings = self.store.get_settings(msg.group_key)
         if settings.memory_enabled:
             self.store.add_message(msg)
             self._ingest_attachments(msg)
+        if file_only:
+            return self.respond(msg, Action.READ) if msg.is_direct else None
         reply = self.respond(msg) if self.is_called(msg) else self.chime_in(msg, settings)
         if settings.memory_enabled:
             n = self._since_maintain.get(msg.group_key, 0) + 1
@@ -114,7 +134,10 @@ class KreuuEngine:
 
     def respond(self, msg: Message, action: Action | None = None) -> Reply | None:
         action = action or classify(msg.text)
-        if msg.attachments and action in (Action.CHAT, Action.SUMMARISE, Action.RESEARCH):
+        if msg.attachments and action not in KEEP_ACTION_WITH_FILES:
+            action = Action.READ
+        elif action in (Action.CHAT, Action.SUMMARISE, Action.RESEARCH, Action.CHALLENGE,
+                        Action.EXTRACT_ACTIONS, Action.BRAINSTORM) and self._points_at_recent_file(msg):
             action = Action.READ
         settings = self.store.get_settings(msg.group_key)
         verdict = self.spam.check(msg.group_key, msg.author_id, msg.text, at=float(msg.ts) if msg.ts else None)
@@ -133,6 +156,7 @@ class KreuuEngine:
         handler = {
             Action.HELP: self._help,
             Action.LIST_DECISIONS: self._list_decisions,
+            Action.EXPORT: self._export,
             Action.LOG_DECISION: self._log_decision,
             Action.FORGET: self._forget,
             Action.EXTRACT_ACTIONS: self._extract_actions,
@@ -222,10 +246,15 @@ class KreuuEngine:
         score = 0
         if re.search(rf"\b{re.escape(self.bot_name)}\b", text, re.I):
             score += 3                       # talked about KREUU without the @
-        if OPEN_QUESTION.search(text):
+        words = len(text.split())
+        if OPEN_QUESTION.search(text) or (text.rstrip().endswith("?") and words >= 4):
             score += 2
+        elif QUESTION_WORDS.search(text) and words >= 5:
+            score += 2                       # sounds like a question even without "?" (Pidgin, Yoruba, voice-typed…)
         if STUCK.search(text):
             score += 2
+        if re.search(r"\b(ai|bot|chatgpt|gemini|claude)\b", text, re.I) and "?" in text:
+            score += 1                       # asking the room something an assistant could answer
         recent = since[-6:]
         if len(recent) >= 6 and len({m.author_id for m in recent}) >= 2 and sum("?" in m.text for m in recent) >= 2:
             score += 1                       # lots of open questions bouncing around
@@ -236,8 +265,10 @@ class KreuuEngine:
     def _gate_says_speak(self, msg: Message, score: int) -> bool:
         if isinstance(self.provider, MockProvider):
             return score >= 2
-        found = self._extract_json(prompts.CHIME_GATE.format(bot_name=self.bot_name), msg) or {}
-        log.info("chime gate: %s", found)
+        found = self._extract_json(prompts.CHIME_GATE.format(bot_name=self.bot_name), msg)
+        log.info("chime gate (score %s): %s", score, found)
+        if found is None:                    # the check itself failed: trust a strong signal
+            return score >= 3
         return bool(found.get("speak"))
 
     # ============================================================= handlers
@@ -404,6 +435,15 @@ class KreuuEngine:
         return reply
 
     # ============================================================ reading
+    def _points_at_recent_file(self, msg: Message) -> bool:
+        """'@KREUU what does it say about the budget?' just after someone shared a file → read that file."""
+        if msg.reply_to_text.startswith("📎 shared"):
+            return True
+        if not FILE_REF.search(msg.text):
+            return False
+        docs = self.store.documents(msg.group_key, 1)
+        return bool(docs) and (msg.ts or 0) - (docs[0]["ts"] or 0) <= 3 * 3600
+
     def _ingest_attachments(self, msg: Message) -> None:
         """Every shared document is read and remembered, so it can be asked about later."""
         for a in msg.attachments:
@@ -432,7 +472,7 @@ class KreuuEngine:
                     blocks.append(_doc_block(a.name, text, self.doc_chars, msg.text))
                 except docs_tool.DocumentError as exc:
                     problems.append(str(exc))
-        urls = web.find_urls(msg.text) or web.find_urls(msg.reply_to_text)
+        urls = web.find_urls(msg.text) or ([] if msg.attachments else web.find_urls(msg.reply_to_text))
         if not urls and not blocks and not images:     # "read the link above"
             for m in reversed(self.store.recent_messages(key, 30)):
                 if not m.is_bot and web.find_urls(m.text) and re.search(r"\b(link|article|page|site|url)\b", msg.text, re.I):
@@ -566,6 +606,16 @@ class KreuuEngine:
         p = personas.get(s.persona)
         return Reply(f"Connected ✅ Your settings from the website are live here.\n{p.emoji} I'm {p.name}: "
                      f"{p.tagline}.", action, persona=p.key)
+
+    def _export(self, msg: Message, action: Action, persona: Persona) -> Reply:
+        """A clean progress report (no AI call). The owner can share it as a page from My groups."""
+        from app.services import progress
+        text = progress.to_text(progress.build(self.store, msg.group_key), self.bot_name)
+        link = self.share_link(msg.group_key) if self.share_link else ""
+        text += (f"\n\n🔗 Shareable page (save as PDF or copy to Notion/Docs): {link}" if link else
+                 "\n\nWant this as a page you can save as PDF or share? Whoever set me up can switch it on in "
+                 "“My groups” at kreuu.org.")
+        return Reply(text, action, persona=persona.key)
 
     def _list_decisions(self, msg: Message, action: Action, persona: Persona) -> Reply:
         ds = self.store.decisions(msg.group_key)

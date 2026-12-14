@@ -176,3 +176,24 @@ class ManageService:
         counts = {"messages": self.store.clear_messages(gk), "decisions": self.store.clear_decisions(gk),
                   "action_items": self.store.clear_action_items(gk)}
         return {"ok": True, "cleared": counts}
+
+    # ---------------------------------------------------------------- decisions & progress
+    def share_url(self, group_key: str) -> str:
+        token = self.store.share_token(group_key) if group_key else ""
+        return f"{self.website.base}/p/{token}" if token else ""
+
+    def progress_setup(self, s: dict) -> dict:
+        from app.services import progress
+        if s["status"] not in ("connected",) or not s["group_key"]:
+            return {"ready": False, "message": "Add KREUU to your group first. Decisions and to-dos appear here as the group saves them."}
+        name = s["data"].get("connected_name") or s["data"].get("group_name", "")
+        p = progress.build(self.store, s["group_key"], name)
+        return {"ready": True, **p, "markdown": progress.to_markdown(p), "share_url": self.share_url(s["group_key"])}
+
+    def share_setup(self, s: dict, on: bool) -> dict:
+        """Switch the read-only page on (a fresh unguessable link) or off (the old link stops working)."""
+        if s["status"] != "connected" or not s["group_key"]:
+            raise FormError("Add KREUU to your group first.")
+        self.store.set_share_token(s["group_key"], secrets.token_urlsafe(18) if on else "")
+        return {"ok": True, "share_url": self.share_url(s["group_key"])}
+

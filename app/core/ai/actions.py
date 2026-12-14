@@ -21,6 +21,9 @@ _RULES: list[tuple[Action, re.Pattern[str]]] = [
     (Action.PERSONA, re.compile(
         r"\b(personalit(y|ies)|personas?|switch to|be the|be a|be my|become the|change (your )?(voice|vibe|personality))\b", re.I)),
     (Action.HELP, re.compile(r"^\s*(help|what can you do|commands)\b\??\s*$", re.I)),
+    (Action.EXPORT, re.compile(
+        r"^\s*export\b|\b(progress (report|doc|document|update|page)|status report|decision log|"
+        r"export (our |the )?(decisions|progress|notes)|document (our|the) (decisions|progress))\b", re.I)),
     (Action.FORGET, re.compile(r"\b(forget|delete|remove|undo)\b.*\b(decision|that|last|everything|memory)\b", re.I)),
     (Action.LIST_DECISIONS, re.compile(
         r"\b(what|which|list|show|remind)\b.*\b(decide|decided|decisions?|agreed)\b"

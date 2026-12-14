@@ -18,6 +18,8 @@ POST /api/v1/setups  ->  {setup_id, link, connect_url, discord_url, telegram_url
 """
 from __future__ import annotations
 
+import logging
+
 import json
 import re
 import time
@@ -33,6 +35,8 @@ from app.core.store.sql import SQLStore
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 SETUP_TTL_SECONDS = 14 * 24 * 3600
 APPS = ("discord", "telegram")
+
+log = logging.getLogger("kreuu.website")
 
 
 class FormError(ValueError):
@@ -266,8 +270,17 @@ class WebsiteService:
         try:
             with urllib.request.urlopen(req, timeout=15) as resp:
                 data = json.loads(resp.read().decode())
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                detail = exc.read().decode()[:300]
+            except Exception:
+                pass
+            log.warning("Discord code exchange failed (%s): %s · redirect_uri=%s", exc.code, detail,
+                        self.settings.discord_redirect_uri)
+            raise FormError("We couldn't confirm your server with Discord.") from exc
         except (urllib.error.URLError, json.JSONDecodeError) as exc:
-            raise FormError("We couldn't confirm the server with Discord. Try the link again.") from exc
+            raise FormError("We couldn't reach Discord to confirm your server.") from exc
         return data
 
 
