@@ -90,7 +90,9 @@ def test_webhook_secret_and_reply(client):
     assert texts and "KREUU" in texts[-1]
     client.post(f"/webhooks/telegram/{secret}", json={"update_id": 51, "my_chat_member": {
         "chat": {"id": -100, "type": "group", "title": "Crew"}, "old_chat_member": {"status": "left"},
-        "new_chat_member": {"status": "member"}}})
+        "new_chat_member": {"status": "member"}}}, headers={"x-telegram-bot-api-secret-token": secret})
+    # the secret address alone is not enough: Telegram's secret header must match too
+    assert client.post(f"/webhooks/telegram/{secret}", json={"update_id": 52}).status_code == 404
     for _ in range(50):
         if any("a bot has joined" in p.get("text", "") for m, p in client.sent):
             break
@@ -109,7 +111,7 @@ def test_register_webhook_uses_public_url_and_expected_updates(monkeypatch):
     assert calls == [("bot-token", "setWebhook", {
         "url": "https://api.example.com/webhooks/telegram/random-secret",
         "secret_token": "random-secret",
-        "allowed_updates": ["message", "my_chat_member"],
+        "allowed_updates": ["message", "edited_message", "my_chat_member", "message_reaction"],
     })]
 
 

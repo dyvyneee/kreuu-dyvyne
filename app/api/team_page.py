@@ -97,7 +97,7 @@ $('#refresh').onclick=()=>load();
 // ---- load + render
 async function load(){try{D=await call('/api/v1/admin/summary');}catch(ex){$('#lm').className='msg err';$('#lm').textContent=ex.message;return}
   $('#login').hidden=true;$('#app').hidden=false;$('#out').hidden=$('#refresh').hidden=false;$('#me').textContent='Signed in as '+D.me;render()}
-const TABS=[['complaints','Complaints'],['groups','Groups'],['users','Users'],['reviews','Reviews'],['waitlist','Waitlist'],['partners','Partners'],['removed','Removed'],['activity','Activity']];
+const TABS=[['complaints','Complaints'],['groups','Groups'],['users','Users'],['reviews','Reviews'],['waitlist','Waitlist'],['partners','Partners'],['removed','Removed'],['activity','Activity'],['health','Health']];
 function render(){const c=D.counts,s=D.status;
   const al=[];
   if(!/^persistent|^local/.test(s.storage))al.push('<b>Storage is temporary.</b> Sign-ups are lost on every redeploy. Add a Railway volume at /data.');
@@ -132,6 +132,9 @@ function show(){const p=$('#p');
     <td><span class="pill ${g.delete_after?'removed':g.status}">${g.delete_after?'Removed':esc(g.status)}</span>${g.delete_after?'<span class="sub">deletes '+day(g.delete_after)+'</span>':''}</td>
     <td>${g.used_today}${D.daily_limit?' / '+D.daily_limit:''}<span class="sub">${g.messages.toLocaleString()} msgs</span></td><td>${day(g.created_at)}</td>
     <td><div class="acts"><button class="btn small" data-link="${g.setup_id}">Dashboard link</button>${g.group_key&&g.status!=='deleted'?`<button class="btn light small" data-forget="${esc(g.group_key)}">Clear memory</button><button class="btn danger small" data-del="${esc(g.group_key)}">Delete data</button>`:''}</div><div id="l${g.setup_id}"></div></td></tr>`),'No groups yet.');}
+ else if(TAB==='health'){const H=D.health_7_days||{};const NAMES={reply_discord:'Replies on Discord',reply_telegram:'Replies on Telegram',scan_ok:'Decision checks done',scan_failed:'Decision checks failed (AI error)',scan_malformed:'Decision checks with an unreadable AI answer',scan_skipped:'Decision checks skipped (daily allowance used)',proposal_shown:'Proposals shown to groups',proposal_confirmed:'Proposals confirmed',proposal_rejected:'Proposals rejected',proposal_withdrawn_after_edit:'Proposals withdrawn after an edit',candidate_one_person:'Ignored: only one person agreed',candidate_no_evidence:'Ignored: no supporting messages',candidate_bad_number:'Ignored: a number nobody typed',memory_wiped:'Memory wiped by an admin'};
+  const rows=Object.keys(H).sort().map(k=>{const h=H[k];return `<tr><td><b>${esc(NAMES[k]||k)}</b></td><td>${h.count.toLocaleString()}</td><td>${h.avg_ms!=null?(h.avg_ms/1000).toFixed(1)+' s':''}</td><td>${h.max_ms?(h.max_ms/1000).toFixed(1)+' s':''}</td></tr>`});
+  p.innerHTML=`<div class="ph"><p>The last 7 days, counts and timings only (no message text). Use these to check KREUU is really getting faster and keeping the record.</p></div>`+table(['What','Count','Average time','Slowest'],rows,'Nothing measured yet.');}
  else if(TAB==='users'){const L=D.accounts.filter(a=>match(a.email));
   p.innerHTML=`<div class="ph"><p>People who confirmed their email with a code. They manage their groups from “My groups”.</p></div>`+
    table(['Email','Groups','Joined','Last sign-in','Actions'],L.map(a=>`<tr><td>${esc(a.email)}</td><td>${a.groups}</td><td>${day(a.created_at)}</td><td>${when(a.last_login_at)}</td>

@@ -27,7 +27,8 @@ except ImportError as exc:  # pragma: no cover
 from app.core.ai import personas
 from app.core.ai.types import Action, Message, Reply
 from app.core.container import Container, get_container
-from app.integrations.discord.normalise import chunk, history_message, to_message
+from app.core.ai.engine import PROPOSAL_HEAD
+from app.integrations.discord.normalise import chunk, history_message, is_admin, private_channel_id, to_message
 
 log = logging.getLogger("kreuu.discord")
 WEBHOOK_NAME = "KREUU"
@@ -58,6 +59,14 @@ class KreuuBot(discord.Client):
                         await channel.send(r["message"])
             except Exception:
                 log.exception("reminder loop")
+            try:   # groups that went quiet with chat not yet checked for decisions
+                for s in await asyncio.to_thread(self.c.engine.sweep_decisions, "discord"):
+                    channel = self.get_channel(int(s["target"])) if s["target"].isdigit() else None
+                    if channel:
+                        await channel.send(s["reply"].text)
+                        self.c.engine.delivered(s["group_key"], s["reply"])
+            except Exception:
+                log.exception("decision sweep")
             await asyncio.sleep(30)
 
     async def read_history(self, channel, days: int = 90, limit: int = 3000) -> dict:
@@ -145,7 +154,8 @@ class KreuuBot(discord.Client):
                                     mention_author=False)
             return
         if reply:
-            await self.send_reply(message, reply)
+            if await self.send_reply(message, reply):
+                await asyncio.to_thread(self.c.engine.delivered, msg.group_key, reply)
             if reply.action == Action.BACKFILL:
                 started = time.time()
                 async with message.channel.typing():
@@ -154,6 +164,51 @@ class KreuuBot(discord.Client):
                     f"📚 Done. I read {result['messages']:,} messages from the last 90 days and wrote "
                     f"{result['digests']} memory notes in {int(time.time() - started)}s. "
                     "Ask me anything about them, e.g. “@KREUU when did we talk about the budget?”")
+
+    # ---------------------------------------------------------------- reactions, edits, deletions
+    def _key(self, channel, guild_id) -> str:
+        if guild_id is None:
+            return f"discord:{getattr(channel, 'id', '')}"
+        private = private_channel_id(channel) if channel is not None else ""
+        return f"discord:{guild_id}" + (f"#{private}" if private else "")
+
+    async def on_raw_reaction_add(self, payload) -> None:
+        """✅ / 👍 on a proposal saves it; ❌ / 👎 drops it, same as replying "yes" or "no"."""
+        emoji = str(payload.emoji)
+        if self.user is None or payload.user_id == self.user.id or emoji not in ("✅", "👍", "❌", "👎"):
+            return
+        member = payload.member
+        if member is not None and member.bot:
+            return
+        channel = self.get_channel(payload.channel_id)
+        if channel is None:
+            return
+        try:
+            message = await channel.fetch_message(payload.message_id)
+        except discord.HTTPException:
+            return
+        ours = message.author.id == self.user.id or self._is_our_webhook(message.webhook_id)
+        if not ours or PROPOSAL_HEAD not in message.content:
+            return
+        name = getattr(member, "display_name", None) or "someone"
+        reply = await asyncio.to_thread(self.c.engine.react_to_proposal, self._key(channel, payload.guild_id), name,
+                                        message.content, emoji in ("✅", "👍"))
+        if reply:
+            await channel.send(reply.text)
+
+    async def on_raw_message_edit(self, payload) -> None:
+        content = (payload.data or {}).get("content")
+        channel = self.get_channel(payload.channel_id)
+        if content is None or channel is None:
+            return
+        await asyncio.to_thread(self.c.engine.message_edited, self._key(channel, payload.guild_id),
+                                str(payload.message_id), content)
+
+    async def on_raw_message_delete(self, payload) -> None:
+        channel = self.get_channel(payload.channel_id)
+        if channel is not None:
+            await asyncio.to_thread(self.c.engine.message_edited, self._key(channel, payload.guild_id),
+                                    str(payload.message_id), None)
 
     # ---------------------------------------------------------------- output
     def avatar_url(self, key: str) -> str:
@@ -177,7 +232,8 @@ class KreuuBot(discord.Client):
         self._hooks[channel.id] = hook
         return hook
 
-    async def send_reply(self, message: discord.Message, reply: Reply) -> None:
+    async def send_reply(self, message: discord.Message, reply: Reply) -> bool:
+        """Post a reply. True if it reached the channel."""
         p = personas.get(reply.persona)
         parts = chunk(reply.text)
         public_avatars = self.c.settings.public_base_url.startswith("https://")
@@ -190,7 +246,7 @@ class KreuuBot(discord.Client):
                 for i, part in enumerate(parts):
                     await hook.send(first if i == 0 else part, username=p.display, avatar_url=self.avatar_url(p.key),
                                     allowed_mentions=discord.AllowedMentions(users=[message.author]))
-                return
+                return True
             except discord.HTTPException:
                 self._hooks[message.channel.id] = None  # fall back below
         head = f"{p.emoji} " if p.key != "guide" and reply.action != Action.PANEL else ""
@@ -205,6 +261,7 @@ class KreuuBot(discord.Client):
                                                allowed_mentions=discord.AllowedMentions(users=[message.author]))
             for part in parts[1:]:
                 await message.channel.send(part)
+            return True
         except discord.Forbidden:
             log.warning("no permission to speak in #%s (%s)", getattr(message.channel, "name", "?"),
                         getattr(message.guild, "name", "DM"))
@@ -215,6 +272,7 @@ class KreuuBot(discord.Client):
                     "Here's my reply:\n\n" + parts[0][:1700])
             except discord.HTTPException:
                 pass
+            return False
 
 
 def register_commands(bot: KreuuBot) -> None:
@@ -225,17 +283,22 @@ def register_commands(bot: KreuuBot) -> None:
     def as_message(inter: discord.Interaction, text: str) -> Message:
         guild = inter.guild
         return Message(platform="discord", group_id=str(guild.id if guild else inter.channel_id),
+                       channel_id=private_channel_id(inter.channel) if guild and inter.channel else "",
+                       is_admin=guild is None or is_admin(inter.user),
                        author_id=str(inter.user.id), author_name=inter.user.display_name,
                        text=f"@KREUU {text}", message_id=str(inter.id), mentions_bot=True, is_direct=guild is None,
                        reply_target=str(inter.channel_id))
 
     async def run(inter: discord.Interaction, text: str, ephemeral: bool = False):
         await inter.response.defer(thinking=True, ephemeral=ephemeral)
-        reply = await asyncio.to_thread(bot.c.engine.receive, as_message(inter, text))
+        m = as_message(inter, text)
+        reply = await asyncio.to_thread(bot.c.engine.receive, m)
         p = personas.get(reply.persona if reply else "guide")
         for i, part in enumerate(chunk(reply.text if reply else "…")):
             await inter.followup.send((f"{p.emoji} " if i == 0 and p.key != "guide" else "") + part,
                                       ephemeral=ephemeral)
+        if reply and not ephemeral:
+            bot.c.engine.delivered(m.group_key, reply)
 
     @tree.command(name="kreuu-help", description="What KREUU can do")
     async def help_cmd(inter: discord.Interaction):

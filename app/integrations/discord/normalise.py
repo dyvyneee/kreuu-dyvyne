@@ -10,6 +10,24 @@ MAX_FILE = 15 * 1024 * 1024
 DISCORD_LIMIT = 2000
 
 
+def private_channel_id(channel) -> str:
+    """'' for channels everyone in the server can read (they share the server's memory). A restricted channel
+    gets its own memory, so nothing said there can surface in a public channel's catch-up or record."""
+    guild = getattr(channel, "guild", None)
+    if guild is None:
+        return ""
+    base = getattr(channel, "parent", None) or channel          # threads follow their channel
+    try:
+        return "" if base.permissions_for(guild.default_role).view_channel else str(base.id)
+    except Exception:
+        return ""
+
+
+def is_admin(member) -> bool:
+    perms = getattr(member, "guild_permissions", None)
+    return bool(perms and (getattr(perms, "administrator", False) or getattr(perms, "manage_guild", False)))
+
+
 async def to_message(message, bot_user, is_our_webhook=lambda _id: False) -> Message:
     """`message` is a discord.Message; kept untyped so this module imports without discord.py."""
     is_dm = getattr(message, "guild", None) is None
@@ -53,7 +71,8 @@ async def to_message(message, bot_user, is_our_webhook=lambda _id: False) -> Mes
     return Message(
         platform="discord",
         group_id=str(message.channel.id) if is_dm else str(message.guild.id),
-        channel_id="",  # one memory per server; set to str(message.channel.id) for per-channel memory
+        channel_id="" if is_dm else private_channel_id(message.channel),   # private channels: own memory
+        is_admin=is_dm or is_admin(message.author),
         author_id=str(message.author.id),
         author_name=getattr(message.author, "display_name", None) or message.author.name,
         text=text,
@@ -77,6 +96,7 @@ def history_message(message, bot_user) -> Message | None:
     if not text:
         return None
     return Message(platform="discord", group_id=str(message.guild.id) if message.guild else str(message.channel.id),
+                   channel_id=private_channel_id(message.channel) if message.guild else "",
                    author_id="kreuu" if message.author.id == bot_user.id else str(message.author.id),
                    author_name=getattr(message.author, "display_name", None) or message.author.name,
                    text=text, message_id=str(message.id), is_bot=message.author.id == bot_user.id,

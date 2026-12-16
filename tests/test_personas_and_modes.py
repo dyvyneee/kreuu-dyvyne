@@ -108,7 +108,7 @@ def test_scribe_auto_logs_decisions(engine, store):
 def test_non_scribe_offers_once(engine, store):
     store.save_settings(GroupSettings(group_key=KEY, reply_mode="smart"))
     assert "Sounds like the group agreed on" in say(engine, "A", "we've agreed, Friday it is").text
-    r = say(engine, "B", "yes we have agreed")            # a "yes" right after the proposal saves it
+    r = say(engine, "B", "yes")                           # a clear "yes" right after the proposal saves it
     assert "Saved to the group's record" in r.text and store.decisions(KEY)[0].confirmed
 
 

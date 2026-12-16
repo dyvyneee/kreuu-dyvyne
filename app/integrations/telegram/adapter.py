@@ -132,6 +132,11 @@ def send_due_reminders(container) -> int:
     for r in container.engine.due_reminders("telegram"):
         _send(token, int(r["target"]), r["message"])
         sent += 1
+    for s in container.engine.sweep_decisions("telegram"):   # chat that went quiet, not yet checked for decisions
+        ids = _send(token, int(s["target"]), _render(s["reply"]), rich=True)
+        if ids:
+            _remember_proposal(int(s["target"]), ids, s["reply"].text)
+            container.engine.delivered(s["group_key"], s["reply"])
     return sent
 
 
@@ -145,7 +150,8 @@ def register_webhook(token: str, base_url: str, secret: str) -> dict:
         raise ValueError("Telegram webhook requires a public HTTPS URL")
     url = f"{base_url.rstrip('/')}/webhooks/telegram/{secret}"
     return _call(token, "setWebhook", {"url": url, "secret_token": secret,
-                                       "allowed_updates": ["message", "my_chat_member"]})
+                                       "allowed_updates": ["message", "edited_message", "my_chat_member",
+                                                           "message_reaction"]})
 
 def bootstrap(container) -> dict:
     """Run at startup: learn our username, register the webhook, publish commands. Safe to repeat."""
@@ -224,6 +230,24 @@ def handle_update(update: dict, container) -> None:
             if old in ("left", "kicked", None):
                 _send(token, chat["id"], join_announcement(chat.get("title", "")))
         return
+    edited = update.get("edited_message")
+    if edited and edited.get("chat"):           # memory follows edits; proposals resting on them are withdrawn
+        chat = edited["chat"]
+        container.engine.message_edited(f"telegram:{chat['id']}", f"tg-{chat['id']}-{edited.get('message_id')}",
+                                        edited.get("text") or edited.get("caption") or "")
+        return
+    reaction = update.get("message_reaction")   # ✅ / ❌ on a proposal (Telegram sends these when KREUU is an admin)
+    if reaction and reaction.get("chat"):
+        chat_id = reaction["chat"]["id"]
+        text = _proposals.get((chat_id, reaction.get("message_id")))
+        emojis = {r.get("emoji") for r in reaction.get("new_reaction") or [] if r.get("type") == "emoji"}
+        user = reaction.get("user") or {}
+        if text and emojis & {"👍", "👎", "✅", "❌"} and not user.get("is_bot"):
+            name = " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x) or "someone"
+            r = container.engine.react_to_proposal(f"telegram:{chat_id}", name, text, bool(emojis & {"👍", "✅"}))
+            if r:
+                _send(token, chat_id, _render(r), rich=True)
+        return
     from app.core.container import STATUS
     username = container.settings.telegram_bot_username or STATUS.get("telegram_username", "")
     raw = (update.get("message") or {}).get("text", "")
@@ -243,6 +267,15 @@ def handle_update(update: dict, container) -> None:
         container.engine.receive(msg)  # remember shared files quietly
         return
     chat_id, mid = int(msg.group_id), int(msg.message_id.rsplit("-", 1)[-1])
+    if not msg.is_direct and re.search(r"\b(forget|wipe|delete|erase|clear)\b", msg.text, re.I):
+        try:   # wiping a group's memory needs a group admin
+            status = (_call(token, "getChatMember", {"chat_id": chat_id, "user_id": int(msg.author_id)})
+                      .get("result") or {}).get("status")
+            msg.is_admin = status in ("creator", "administrator")
+        except Exception:
+            msg.is_admin = False
+    elif msg.is_direct:
+        msg.is_admin = True
     stop = None
     if container.engine.is_called(msg):
         # Show life straight away, like a person would: 👀 on their message, then "typing…" until we answer.
@@ -256,7 +289,10 @@ def handle_update(update: dict, container) -> None:
         if stop:
             stop.set()
     if reply:
-        _send(token, chat_id, _render(reply), reply_to=mid, rich=True)
+        ids = _send(token, chat_id, _render(reply), reply_to=mid, rich=True)
+        if ids:
+            _remember_proposal(chat_id, ids, reply.text)
+            container.engine.delivered(msg.group_key, reply)
 
 
 def _handle_start(container, msg: Message, code: str | None) -> None:
@@ -351,7 +387,9 @@ def _pieces(text: str, limit: int = 3800) -> list[str]:
     return parts + [text] if text else parts
 
 
-def _send(token: str, chat_id: int, text: str, reply_to: int | None = None, rich: bool = False) -> None:
+def _send(token: str, chat_id: int, text: str, reply_to: int | None = None, rich: bool = False) -> list[int]:
+    """Send a message (in pieces if long). Returns the Telegram ids of what was delivered."""
+    sent: list[int] = []
     for i, part in enumerate(_pieces(text)):
         payload = {"chat_id": chat_id, "text": part, "link_preview_options": {"is_disabled": True}}
         if rich:
@@ -359,7 +397,7 @@ def _send(token: str, chat_id: int, text: str, reply_to: int | None = None, rich
         if reply_to and i == 0:
             payload["reply_parameters"] = {"message_id": reply_to, "allow_sending_without_reply": True}
         try:
-            _call(token, "sendMessage", payload)
+            sent.append(((_call(token, "sendMessage", payload) or {}).get("result") or {}).get("message_id", 0))
         except Exception:
             if not rich:
                 log.exception("telegram send failed")
@@ -367,10 +405,22 @@ def _send(token: str, chat_id: int, text: str, reply_to: int | None = None, rich
             try:   # formatting Telegram didn't accept: send the same words as plain text
                 payload.pop("parse_mode", None)
                 payload["text"] = part.replace("**", "")
-                _call(token, "sendMessage", payload)
+                sent.append(((_call(token, "sendMessage", payload) or {}).get("result") or {}).get("message_id", 0))
             except Exception:
                 log.exception("telegram send failed")
                 break
+    return sent
+
+
+_proposals: "OrderedDict[tuple[int, int], str]" = OrderedDict()   # (chat, message) -> proposal text, for ✅ reactions
+
+
+def _remember_proposal(chat_id: int, ids: list[int], text: str) -> None:
+    from app.core.ai.engine import PROPOSAL_HEAD
+    if PROPOSAL_HEAD in text and ids:
+        _proposals[(chat_id, ids[0])] = text
+        while len(_proposals) > 500:
+            _proposals.popitem(last=False)
 
 
 if __name__ == "__main__":  # manual re-run of the automatic setup
