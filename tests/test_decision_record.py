@@ -44,23 +44,28 @@ def test_group_confirms_drops_or_lets_it_save_itself():
     store.save_settings(GroupSettings(group_key=KEY, suggest_decisions=True))
     r = planning_chat(eng)
     assert r and r.text.startswith(PROPOSAL_HEAD) and r.unprompted
+    proposal = r.text
     # "no 1" right after the proposal drops one; the rest keep waiting
     pending = [d for d in store.decisions(KEY) if not d.confirmed]
     r = say(eng, "Chidi", "no 1", T0 + 300)
-    assert "dropped" in r.text and len([d for d in store.decisions(KEY) if not d.confirmed]) == len(pending) - 1
+    assert "not in the record" in r.text and len([d for d in store.decisions(KEY) if not d.confirmed]) == len(pending) - 1
     # replying "✅" to the proposal saves what's left
-    r = say(eng, "Ada", "✅", T0 + 360, reply_to_text=PROPOSAL_HEAD + ":\n1. ...", replies_to_bot=True)
+    r = say(eng, "Ada", "✅", T0 + 360, reply_to_text=proposal, replies_to_bot=True)   # a reply to THAT message
     assert "Saved to the group's record" in r.text
     assert all(d.confirmed for d in store.decisions(KEY))
 
 
-def test_silence_counts_as_agreement_after_a_few_hours():
+def test_silence_counts_only_after_the_group_was_shown_the_proposal():
     store, eng = setup()
-    store.save_settings(GroupSettings(group_key=KEY))
-    planning_chat(eng)
+    store.save_settings(GroupSettings(group_key=KEY, suggest_decisions=True))
+    r = planning_chat(eng)
     assert not any(d.confirmed for d in store.decisions(KEY))
     say(eng, "Ryo", "morning all", T0 + PENDING_HOURS * 3600 + 400)
-    assert store.decisions(KEY) and all(d.confirmed for d in store.decisions(KEY))
+    assert not any(d.confirmed for d in store.decisions(KEY))     # never delivered: never saved by silence
+    eng.delivered(KEY, r, ts=T0 + 300)                             # the proposal reached the chat
+    say(eng, "Ryo", "afternoon all", T0 + PENDING_HOURS * 3600 + 500)
+    ds = store.decisions(KEY)
+    assert ds and all(d.confirmed and d.confirmed_by == "silence" for d in ds)
 
 
 def test_catch_up_writes_what_it_reports():

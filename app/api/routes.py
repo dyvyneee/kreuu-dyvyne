@@ -441,7 +441,16 @@ def admin_summary(request: Request, c: Container = Depends(get_container)):
                        "created_at": s["created_at"], "connected_at": s.get("connected_at", 0)})
     accounts = [{**a, "groups": groups_per_email.get(a["email"], 0)} for a in c.store.accounts()]
     open_complaints = sum(1 for r in lists["support"] if not r["data"].get("resolved"))
-    return {"me": admin_who(request, c),
+    health = {}   # counts and timings only, never message text
+    for day, name, count, total_ms, max_ms in c.store.metrics(7):
+        h = health.setdefault(name, {"count": 0, "total_ms": 0, "max_ms": 0})
+        h["count"] += count
+        h["total_ms"] += total_ms
+        h["max_ms"] = max(h["max_ms"], max_ms)
+    for name, h in health.items():
+        if h["total_ms"]:
+            h["avg_ms"] = h["total_ms"] // max(h["count"], 1)
+    return {"me": admin_who(request, c), "health_7_days": health,
             "counts": {**{k: len(v) for k, v in lists.items()}, "open_complaints": open_complaints,
                        "accounts": len(accounts), "setups": len(setups),
                        "connected": sum(1 for g in groups if g["status"] == "connected"), "removed": len(removed)},
@@ -644,14 +653,33 @@ def my_requests(user: dict = Depends(current_user), c: Container = Depends(get_c
     return {"items": c.store.assistant_requests(user["id"])}
 
 
+def _owns_group(c: Container, user: dict | None, group_key: str) -> bool:
+    """Only the verified account that set KREUU up in a group (or a KREUU admin) may read its record.
+    Verified = signed in with a code sent to that email; the old password accounts never proved their email."""
+    email = ((user or {}).get("email") or "").lower()
+    if not email or not group_key:
+        return False
+    if email in {e.lower() for e in c.settings.admin_emails}:
+        return True
+    for sid in c.store.setups_for_email(email):
+        s = c.store.get_setup(sid)
+        if s and s.get("group_key") == group_key and s.get("status") == "connected" \
+                and s["data"].get("email", "").lower() == email:
+            return True
+    return False
+
+
 @router.get("/groups/{group_key}/decisions")
-def group_decisions(group_key: str, user: dict = Depends(current_user), c: Container = Depends(get_container)):
-    # TODO(backend): check this user is a member/admin of the group before returning.
+def group_decisions(group_key: str, request: Request, c: Container = Depends(get_container)):
+    if not _owns_group(c, _me(request, c), group_key):
+        return err("Group not found.", 404)     # same answer whether it exists or not
     return {"items": [d.__dict__ for d in c.store.decisions(group_key)]}
 
 
 @router.get("/groups/{group_key}/action-items")
-def group_actions(group_key: str, user: dict = Depends(current_user), c: Container = Depends(get_container)):
+def group_actions(group_key: str, request: Request, c: Container = Depends(get_container)):
+    if not _owns_group(c, _me(request, c), group_key):
+        return err("Group not found.", 404)
     return {"items": [a.__dict__ for a in c.store.action_items(group_key)]}
 
 
@@ -664,7 +692,8 @@ async def telegram_webhook(secret: str, request: Request, c: Container = Depends
     token = c.settings.telegram_bot_token
     expected = webhook_secret(token, c.settings.telegram_webhook_secret) if token else ""
     header = request.headers.get("x-telegram-bot-api-secret-token", "")
-    if not expected or not hmac.compare_digest(secret, expected) or (header and not hmac.compare_digest(header, expected)):
+    # Both the secret address AND Telegram's secret header must match (the header is never in access logs).
+    if not expected or not hmac.compare_digest(secret, expected) or not hmac.compare_digest(header, expected):
         return err("Not found.", 404)
     update = await body(request)
     if accept_update(update):

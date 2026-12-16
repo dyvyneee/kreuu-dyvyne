@@ -24,7 +24,8 @@ _RULES: list[tuple[Action, re.Pattern[str]]] = [
     (Action.EXPORT, re.compile(
         r"^\s*export\b|\b(progress (report|doc|document|update|page)|status report|decision log|"
         r"export (our |the )?(decisions|progress|notes)|document (our|the) (decisions|progress))\b", re.I)),
-    (Action.FORGET, re.compile(r"\b(forget|delete|remove|undo)\b.*\b(decision|that|last|everything|memory)\b", re.I)),
+    (Action.FORGET, re.compile(r"\b(forget|delete|remove|undo)\b.*\b(decision|that|last|everything|memory)\b|"
+                               r"^\s*(undo|restore( that| it)?)\s*[.!]*$", re.I)),
     (Action.LIST_DECISIONS, re.compile(
         r"\b(what|which|list|show|remind)\b.*\b(decide|decided|decisions?|agreed)\b"
         r"|\bdecisions?\s*(list|so far)\b|^\s*decisions\??\s*$", re.I)),

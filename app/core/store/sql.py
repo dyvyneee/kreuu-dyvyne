@@ -35,6 +35,9 @@ SCHEMA = [
         decided_by TEXT NOT NULL DEFAULT '', source_message_id TEXT NOT NULL DEFAULT '',
         replaces TEXT NOT NULL DEFAULT '', ts BIGINT NOT NULL, active INTEGER NOT NULL DEFAULT 1, seq BIGINT NOT NULL DEFAULT 0)""",
     "CREATE INDEX IF NOT EXISTS ix_decisions_group ON decisions (group_key, ts)",
+    """CREATE TABLE IF NOT EXISTS metrics (
+        day TEXT NOT NULL, name TEXT NOT NULL, count BIGINT NOT NULL DEFAULT 0, total_ms BIGINT NOT NULL DEFAULT 0,
+        max_ms BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (day, name))""",
     """CREATE TABLE IF NOT EXISTS decision_scans (
         group_key TEXT PRIMARY KEY, last_ts BIGINT NOT NULL DEFAULT 0, proposal TEXT NOT NULL DEFAULT '',
         proposal_ts BIGINT NOT NULL DEFAULT 0)""",
@@ -134,10 +137,19 @@ class SQLStore:
             raise ValueError(f"Unsupported DATABASE_URL: {database_url}")
         for stmt in SCHEMA:
             self._exec(stmt)
-        try:   # added 16 Dec 2026: decisions KREUU spotted itself, waiting for the group's ✅
-            self._exec("ALTER TABLE decisions ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1")
+        for col in ("confirmed INTEGER NOT NULL DEFAULT 1",       # 16 Dec: waiting for the group's ✅
+                    "replaces_id TEXT NOT NULL DEFAULT ''",        # 16 Dec review: safe replacements
+                    "confirmed_by TEXT NOT NULL DEFAULT ''",
+                    "shown_ts BIGINT NOT NULL DEFAULT 0",
+                    "evidence TEXT NOT NULL DEFAULT ''"):
+            try:
+                self._exec(f"ALTER TABLE decisions ADD COLUMN {col}")
+            except Exception:
+                pass   # already there
+        try:
+            self._exec("ALTER TABLE decision_scans ADD COLUMN target TEXT NOT NULL DEFAULT ''")
         except Exception:
-            pass   # already there
+            pass
         self.fts = False
         if not self._pg:
             try:  # full-text search over 90 days of chat + shared documents
@@ -308,48 +320,126 @@ class SQLStore:
     # -- decisions -----------------------------------------------------------
     def add_decision(self, d: Decision) -> None:
         self._exec("INSERT INTO decisions (id, group_key, text, decided_by, source_message_id, replaces, ts, active, "
-                   "seq, confirmed) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                   "seq, confirmed, replaces_id, confirmed_by, shown_ts, evidence) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                    (d.id, d.group_key, d.text, d.decided_by, d.source_message_id, d.replaces, d.ts, int(d.active),
-                    _seq(), int(d.confirmed)))
+                    _seq(), int(d.confirmed), d.replaces_id, d.confirmed_by, d.shown_ts, d.evidence))
+
+    _DCOLS = ("id, text, decided_by, source_message_id, replaces, ts, active, confirmed, replaces_id, confirmed_by, "
+              "shown_ts, evidence")
+
+    def _decision(self, group_key: str, row) -> Decision:
+        i, t, b, s, r, ts, a, c, rid, cb, sh, ev = row
+        return Decision(group_key=group_key, id=i, text=t, decided_by=b, source_message_id=s, replaces=r, ts=ts,
+                        active=bool(a), confirmed=bool(c), replaces_id=rid or "", confirmed_by=cb or "",
+                        shown_ts=sh or 0, evidence=ev or "")
 
     def decisions(self, group_key: str, include_inactive: bool = False) -> list[Decision]:
-        q = ("SELECT id, text, decided_by, source_message_id, replaces, ts, active, confirmed FROM decisions "
-             "WHERE group_key=?")
+        q = f"SELECT {self._DCOLS} FROM decisions WHERE group_key=?"
         if not include_inactive:
             q += " AND active=1"
-        rows = self._rows(q + " ORDER BY ts, seq", (group_key,))
-        return [Decision(group_key=group_key, id=i, text=t, decided_by=b, source_message_id=s,
-                         replaces=r, ts=ts, active=bool(a), confirmed=bool(c)) for i, t, b, s, r, ts, a, c in rows]
+        return [self._decision(group_key, r) for r in self._rows(q + " ORDER BY ts, seq", (group_key,))]
 
-    def confirm_decisions(self, group_key: str, ids: list[str] | None = None, older_than: int | None = None) -> int:
-        """Mark KREUU's proposals as agreed: the given ones, or any nobody objected to before `older_than`."""
-        if ids is not None:
-            n = 0
-            for i in ids:
-                n += self._exec("UPDATE decisions SET confirmed=1 WHERE group_key=? AND id=? AND active=1 "
-                                "AND confirmed=0", (group_key, i))
-            return n
-        return self._exec("UPDATE decisions SET confirmed=1 WHERE group_key=? AND confirmed=0 AND active=1 AND ts<?",
-                          (group_key, older_than or 0))
+    def decision(self, group_key: str, decision_id: str) -> Decision | None:
+        rows = self._rows(f"SELECT {self._DCOLS} FROM decisions WHERE group_key=? AND id=?", (group_key, decision_id))
+        return self._decision(group_key, rows[0]) if rows else None
+
+    def confirm_decisions(self, group_key: str, ids: list[str] | None = None, older_than: int | None = None,
+                          by: str = "") -> list[Decision]:
+        """Mark KREUU's proposals as agreed: the given ones (confirmed by `by`), or, with `older_than`, any the
+        group was SHOWN before that time without objecting. A confirmed replacement retires what it replaces,
+        in the same step; until then the old decision stays in force."""
+        with self._lock:
+            if ids is not None:
+                todo = [d for d in (self.decision(group_key, i) for i in ids) if d and d.active and not d.confirmed]
+            else:
+                rows = self._rows(f"SELECT {self._DCOLS} FROM decisions WHERE group_key=? AND confirmed=0 AND active=1 "
+                                  "AND shown_ts>0 AND shown_ts<?", (group_key, older_than or 0))
+                todo = [self._decision(group_key, r) for r in rows]
+                by = "silence"
+            for d in todo:
+                self._exec("UPDATE decisions SET confirmed=1, confirmed_by=? WHERE group_key=? AND id=? AND confirmed=0",
+                           (by[:80], group_key, d.id))
+                if d.replaces_id:
+                    self.deactivate_decision(group_key, d.replaces_id)
+                d.confirmed, d.confirmed_by = True, by
+            return todo
+
+    def mark_shown(self, group_key: str, ids: list[str], ts: int) -> None:
+        """The group really saw these proposals (the message was delivered): the 6-hour clock starts now."""
+        for i in ids:
+            self._exec("UPDATE decisions SET shown_ts=? WHERE group_key=? AND id=? AND confirmed=0 AND shown_ts=0",
+                       (ts, group_key, i))
 
     def drop_decision(self, group_key: str, decision_id: str) -> bool:
+        """Remove a proposal the group rejected. Nothing it would have replaced was ever retired."""
         return self._exec("DELETE FROM decisions WHERE group_key=? AND id=? AND confirmed=0",
                           (group_key, decision_id)) > 0
 
+    def undo_silent_confirm(self, group_key: str, decision_id: str) -> bool:
+        """A late "no" to a proposal that was only saved because nobody answered: take it back and
+        put back whatever it replaced."""
+        d = self.decision(group_key, decision_id)
+        if not d or d.confirmed_by != "silence" or not d.active:
+            return False
+        with self._lock:
+            self.deactivate_decision(group_key, d.id)
+            if d.replaces_id:
+                self._exec("UPDATE decisions SET active=1 WHERE group_key=? AND id=?", (group_key, d.replaces_id))
+        return True
+
     def decision_scan(self, group_key: str) -> dict:
-        rows = self._rows("SELECT last_ts, proposal, proposal_ts FROM decision_scans WHERE group_key=?", (group_key,))
-        return ({"last_ts": rows[0][0], "proposal": rows[0][1], "proposal_ts": rows[0][2]} if rows
-                else {"last_ts": 0, "proposal": "", "proposal_ts": 0})
+        rows = self._rows("SELECT last_ts, proposal, proposal_ts, target FROM decision_scans WHERE group_key=?",
+                          (group_key,))
+        return ({"last_ts": rows[0][0], "proposal": rows[0][1], "proposal_ts": rows[0][2], "target": rows[0][3]}
+                if rows else {"last_ts": 0, "proposal": "", "proposal_ts": 0, "target": ""})
 
     def set_decision_scan(self, group_key: str, last_ts: int | None = None, proposal: str | None = None,
-                          proposal_ts: int | None = None) -> None:
-        cur = self.decision_scan(group_key)
-        vals = (last_ts if last_ts is not None else cur["last_ts"],
-                proposal if proposal is not None else cur["proposal"],
-                proposal_ts if proposal_ts is not None else cur["proposal_ts"])
-        self._exec("DELETE FROM decision_scans WHERE group_key=?", (group_key,))
-        self._exec("INSERT INTO decision_scans (group_key, last_ts, proposal, proposal_ts) VALUES (?,?,?,?)",
-                   (group_key, *vals))
+                          proposal_ts: int | None = None, target: str | None = None) -> None:
+        """One atomic write: each field changes only if given, so overlapping updates can't undo each other."""
+        sets, vals = [], []
+        for col, v in (("last_ts", last_ts), ("proposal", proposal), ("proposal_ts", proposal_ts), ("target", target)):
+            if v is not None:
+                sets.append(f"{col}=excluded.{col}")
+                vals.append(v)
+            else:
+                vals.append({"last_ts": 0, "proposal": "", "proposal_ts": 0, "target": ""}[col])
+        if not sets:
+            return
+        self._exec("INSERT INTO decision_scans (group_key, last_ts, proposal, proposal_ts, target) VALUES (?,?,?,?,?) "
+                   f"ON CONFLICT (group_key) DO UPDATE SET {', '.join(sets)}", (group_key, *vals))
+
+    def groups_waiting_for_scan(self, before_ts: int, limit: int = 50) -> list[str]:
+        """Groups with chat KREUU hasn't checked for decisions yet (for the background sweep)."""
+        rows = self._rows("SELECT s.group_key FROM decision_scans s WHERE EXISTS (SELECT 1 FROM messages m "
+                          "WHERE m.group_key=s.group_key AND m.is_bot=0 AND m.ts>s.last_ts AND m.ts<?) LIMIT ?",
+                          (before_ts, limit))
+        return [r[0] for r in rows]
+
+    def update_message_text(self, group_key: str, message_id: str, text: str) -> int:
+        """Someone edited a message: memory follows. Returns the message's time (0 if unknown)."""
+        rows = self._rows("SELECT ts FROM messages WHERE group_key=? AND id=?", (group_key, message_id))
+        if not rows:
+            return 0
+        self._exec("UPDATE messages SET text=? WHERE group_key=? AND id=?", (text, group_key, message_id))
+        return rows[0][0]
+
+    def delete_message(self, group_key: str, message_id: str) -> int:
+        rows = self._rows("SELECT ts FROM messages WHERE group_key=? AND id=?", (group_key, message_id))
+        self._exec("DELETE FROM messages WHERE group_key=? AND id=?", (group_key, message_id))
+        return rows[0][0] if rows else 0
+
+    # -- simple counters for the team site (no message content) ---------------
+    def bump(self, name: str, n: int = 1, ms: int = 0) -> None:
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        self._exec("INSERT INTO metrics (day, name, count, total_ms, max_ms) VALUES (?,?,?,?,?) ON CONFLICT (day, name) "
+                   "DO UPDATE SET count=metrics.count+excluded.count, total_ms=metrics.total_ms+excluded.total_ms, "
+                   "max_ms=CASE WHEN excluded.max_ms>metrics.max_ms THEN excluded.max_ms ELSE metrics.max_ms END",
+                   (day, name, n, ms, ms))
+
+    def metrics(self, days: int = 7) -> list[tuple]:
+        since = time.strftime("%Y-%m-%d", time.gmtime(time.time() - days * 86400))
+        return self._rows("SELECT day, name, count, total_ms, max_ms FROM metrics WHERE day>=? ORDER BY day, name",
+                          (since,))
 
     def deactivate_decision(self, group_key: str, decision_id: str) -> bool:
         return self._exec("UPDATE decisions SET active=0 WHERE group_key=? AND id=?", (group_key, decision_id)) > 0
@@ -374,6 +464,8 @@ class SQLStore:
     # -- group settings ------------------------------------------------------
     def get_settings(self, group_key: str) -> GroupSettings:
         rows = self._rows("SELECT data FROM group_settings WHERE group_key=?", (group_key,))
+        if not rows and "#" in group_key:   # a private channel uses its server's settings until changed there
+            rows = self._rows("SELECT data FROM group_settings WHERE group_key=?", (group_key.split("#", 1)[0],))
         if not rows:
             return GroupSettings(group_key=group_key)
         data = json.loads(rows[0][0])

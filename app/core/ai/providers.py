@@ -231,12 +231,15 @@ def _mock_decision(user: str) -> dict:
 
 
 def _mock_decisions(user: str) -> list[dict]:
-    """Offline stand-in for the decision scan: agreements in "[time] Name: text" chat lines, not yet recorded."""
+    """Offline stand-in for the decision scan: agreements in "#n [time] Name: text" chat lines, not yet
+    recorded, with the line that proposed it and the next line by someone else as evidence."""
     record = user.split("<chat>", 1)[0].lower()
     chat = user.split("<chat>", 1)[-1]
+    lines = [(int(n), name.strip(), text) for n, name, text in
+             re.findall(r"^#(\d+)\s+\[[^\]]*\]\s*([^:\n]+):\s*(.+)$", chat, re.M)]
     out = []
-    for name, text in re.findall(r"^\[[^\]]*\]\s*([^:\n]+):\s*(.+)$", chat, re.M):
-        if name.strip() == "KREUU" or "@kreuu" in text.lower():
+    for idx, (n, name, text) in enumerate(lines):
+        if name == "KREUU" or "@kreuu" in text.lower():
             continue
         m = (re.search(r"(?:let'?s go with|let'?s|we(?:'ll| will)(?: do)?|decided to|agreed to|go with)\s+(.+)", text, re.I)
              or re.search(r"(?:\bok\s+|,\s*|^)([^,]+?)\s+it is\b", text, re.I))
@@ -246,7 +249,9 @@ def _mock_decisions(user: str) -> list[dict]:
         d = d[:1].upper() + d[1:]
         if d.lower() in record or any(d == o["decision"] for o in out):
             continue
-        out.append({"decision": d, "decided_by": name.strip(), "replaces": 0})
+        other = next((ln for ln, nm, _ in lines[idx + 1:] if nm != name and nm != "KREUU"), None) \
+            or next((ln for ln, nm, _ in reversed(lines[:idx]) if nm != name and nm != "KREUU"), None)
+        out.append({"decision": d, "evidence": [n] + ([other] if other else []), "replaces": 0})
     return out
 
 

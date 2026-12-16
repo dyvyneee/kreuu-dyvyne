@@ -70,6 +70,7 @@ class Message:
     mentions_bot: bool = False
     replies_to_bot: bool = False
     is_direct: bool = False  # 1:1 chat with KREUU
+    is_admin: bool = False   # server/group admin (may wipe the group's memory)
     ts: int = field(default_factory=now)
     attachments: list[Attachment] = field(default_factory=list)
     reply_to_text: str = ""  # text of the message this one replies to ("read this ↑")
@@ -93,6 +94,10 @@ class Decision:
     ts: int = field(default_factory=now)
     active: bool = True
     confirmed: bool = True      # False = KREUU spotted it and is waiting for the group's ✅
+    replaces_id: str = ""       # the decision this one changes; that one stays in force until this is confirmed
+    confirmed_by: str = ""      # who confirmed it ("silence" = nobody objected after it was shown)
+    shown_ts: int = 0           # when the group was actually shown the proposal (0 = never)
+    evidence: str = ""          # ids of the messages that show it was proposed and accepted
 
 
 @dataclass
@@ -132,3 +137,4 @@ class Reply:
     saved_actions: list[ActionItem] = field(default_factory=list)
     persona: str = "guide"
     unprompted: bool = False
+    proposal_ids: list[str] = field(default_factory=list)   # decisions this message asks the group to confirm
