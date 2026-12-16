@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import re
 import time
 import urllib.error
@@ -18,6 +19,8 @@ import urllib.request
 from typing import Protocol
 
 from app.core.config import Settings
+
+log = logging.getLogger("kreuu.providers")
 
 
 class ProviderError(RuntimeError):
@@ -46,12 +49,12 @@ def _post_json(url: str, payload: dict, headers: dict, timeout: float, retries: 
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode(errors="replace")[:600]
             last = ProviderError(f"HTTP {exc.code}: {detail[:300]}", exc.code)
-            if exc.code not in (408, 429, 500, 502, 503, 504, 529) or "PerDay" in detail or "per day" in detail:
-                break  # auth errors and daily quotas won't fix themselves by waiting
+            if exc.code not in (408, 500, 502, 503, 504, 529):
+                break  # auth errors and rate limits: no point waiting here, the next model takes over
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last = ProviderError(f"network error: {exc}", 0)
         if attempt < retries:
-            time.sleep(1.5 * (attempt + 1))
+            time.sleep(1.0)
     raise last or ProviderError("unknown provider error")
 
 
@@ -117,14 +120,16 @@ class OpenAICompatibleProvider:
             content = [{"type": "text", "text": user}] + [
                 {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(data).decode()}"}}
                 for mime, data in images[:5]]
-        text, finish = self._call(system, content, budget, no_thinking=quick and self.is_gemini)
+        text, finish = self._call(system, content, budget, no_thinking=quick and self.is_gemini,
+                                  effort=None if quick else "low")
         if not text and finish == "length" and self.is_gemini:
             text, finish = self._call(system, content, max_tokens, no_thinking=True)
+        text = re.sub(r"^\s*<think>.*?</think>\s*", "", text or "", flags=re.S)   # some models show their thinking
         if not text:
             raise ProviderError(f"empty response from model (finish: {finish})")
         return text
 
-    def _call(self, system: str, user, max_tokens: int, no_thinking: bool) -> tuple[str, str]:
+    def _call(self, system: str, user, max_tokens: int, no_thinking: bool, effort: str | None = None) -> tuple[str, str]:
         """Try the main model, then each fallback. A model that hits its quota or is
         overloaded rests (1h for quota, 2 min for overload) so we don't keep hitting it."""
         last: ProviderError | None = None
@@ -132,11 +137,12 @@ class OpenAICompatibleProvider:
             if self._resting.get(model, 0) > time.time():
                 continue
             try:
-                return self._call_model(model, system, user, max_tokens, no_thinking)
+                return self._call_model(model, system, user, max_tokens, no_thinking, effort)
             except ProviderError as exc:
                 last = exc
                 if exc.status == 429:
-                    self._resting[model] = time.time() + 3600
+                    daily = re.search(r"per ?day|PerDay|RPD|TPD|daily", str(exc), re.I)
+                    self._resting[model] = time.time() + (3600 if daily else 60)   # a busy minute isn't a lost hour
                 elif exc.status in (500, 502, 503, 504, 529) or exc.status == 0:
                     self._resting[model] = time.time() + 120
                 else:
@@ -144,11 +150,11 @@ class OpenAICompatibleProvider:
         raise last or ProviderError("all models are resting after quota/overload errors", 429)
 
     def _call_model(self, model: str, system: str, user, max_tokens: int,
-                    no_thinking: bool) -> tuple[str, str]:
+                    no_thinking: bool, effort: str | None = None) -> tuple[str, str]:
         payload = {"model": model, "max_tokens": max_tokens,
                    "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
-        if no_thinking and model not in self._no_effort:
-            payload["reasoning_effort"] = "none"
+        if model not in self._no_effort and (no_thinking or effort):
+            payload["reasoning_effort"] = "none" if no_thinking else effort   # quick thinking = fast replies
         try:
             data = _post_json(f"{self.base_url}/chat/completions", payload,
                               {"authorization": f"Bearer {self.api_key}"}, self.timeout)
@@ -173,6 +179,8 @@ class MockProvider:
 
     def complete(self, system: str, user: str, max_tokens: int = 700) -> str:
         latest = _latest_line(user)
+        if '"decisions": [' in system:
+            return json.dumps({"decisions": _mock_decisions(user)})
         if '"decision"' in system:
             return json.dumps(_mock_decision(user))
         if '"items"' in system:
@@ -222,6 +230,26 @@ def _mock_decision(user: str) -> dict:
     return {"decision": ""}
 
 
+def _mock_decisions(user: str) -> list[dict]:
+    """Offline stand-in for the decision scan: agreements in "[time] Name: text" chat lines, not yet recorded."""
+    record = user.split("<chat>", 1)[0].lower()
+    chat = user.split("<chat>", 1)[-1]
+    out = []
+    for name, text in re.findall(r"^\[[^\]]*\]\s*([^:\n]+):\s*(.+)$", chat, re.M):
+        if name.strip() == "KREUU" or "@kreuu" in text.lower():
+            continue
+        m = (re.search(r"(?:let'?s go with|let'?s|we(?:'ll| will)(?: do)?|decided to|agreed to|go with)\s+(.+)", text, re.I)
+             or re.search(r"(?:\bok\s+|,\s*|^)([^,]+?)\s+it is\b", text, re.I))
+        if not m:
+            continue
+        d = m.group(1).strip().rstrip(".!")
+        d = d[:1].upper() + d[1:]
+        if d.lower() in record or any(d == o["decision"] for o in out):
+            continue
+        out.append({"decision": d, "decided_by": name.strip(), "replaces": 0})
+    return out
+
+
 def _mock_actions(user: str) -> list[dict]:
     items = []
     for name, text in _transcript(user):
@@ -231,11 +259,43 @@ def _mock_actions(user: str) -> list[dict]:
     return items
 
 
+class FastFirstProvider:
+    """Answer chat with a fast model first (OpenAI's gpt-oss on Groq's free plan), and hand anything it
+    can't take to the main model: long context, images, background jobs, or its free allowance running out."""
+    supports_quick = True
+
+    def __init__(self, fast: "OpenAICompatibleProvider", main, max_tokens_in: int = 5500):
+        self.fast, self.main, self.max_tokens_in = fast, main, max_tokens_in
+        self.supports_images = getattr(main, "supports_images", False)
+        self.name = f"{fast.model.split('/')[-1]} (Groq) first, {getattr(main, 'name', 'main')} as backup"
+
+    def complete(self, system: str, user: str, max_tokens: int = 700, quick: bool = False, images=None) -> str:
+        size = (len(system) + len(user if isinstance(user, str) else str(user))) // 3 + max_tokens
+        if not quick and not images and size <= self.max_tokens_in:
+            try:
+                return self.fast.complete(system, user, max_tokens)
+            except ProviderError as exc:
+                log.info("fast model unavailable (%s), using the main model", str(exc)[:120])
+        kw = {}
+        if getattr(self.main, "supports_quick", False):
+            kw["quick"] = quick
+        if images and getattr(self.main, "supports_images", False):
+            kw["images"] = images
+        return self.main.complete(system, user, max_tokens, **kw)
+
+
 def build_provider(settings: Settings) -> LLMProvider:
     if settings.ai_provider == "anthropic":
-        return AnthropicProvider(settings.anthropic_api_key, settings.ai_model, settings.ai_timeout_seconds)
-    if settings.ai_provider == "openai":
-        return OpenAICompatibleProvider(settings.openai_api_key, settings.ai_model,
+        main = AnthropicProvider(settings.anthropic_api_key, settings.ai_model, settings.ai_timeout_seconds)
+    elif settings.ai_provider == "openai":
+        main = OpenAICompatibleProvider(settings.openai_api_key, settings.ai_model,
                                         settings.openai_base_url, settings.ai_timeout_seconds,
                                         settings.ai_fallback_models)
-    return MockProvider()
+    else:
+        return MockProvider()
+    if settings.groq_api_key:
+        fast = OpenAICompatibleProvider(settings.groq_api_key, settings.groq_model, "https://api.groq.com/openai/v1",
+                                        min(settings.ai_timeout_seconds, 20.0))
+        fast.name = "groq"
+        return FastFirstProvider(fast, main)
+    return main

@@ -19,6 +19,7 @@ def build(store, group_key: str, name: str = "") -> dict:
     """Everything the report shows, as plain data (also what the dashboard receives)."""
     s = store.get_settings(group_key)
     tz = s.timezone or "Africa/Lagos"
+    store.confirm_decisions(group_key, older_than=int(time.time()) - 6 * 3600)   # nobody objected: saved
     all_d = store.decisions(group_key, include_inactive=True)
     active = [d for d in all_d if d.active]
     replaced = [d for d in all_d if not d.active]
@@ -26,7 +27,8 @@ def build(store, group_key: str, name: str = "") -> dict:
     return {
         "name": name or s.group_name or "Your group",
         "updated": _day(int(time.time()), tz),
-        "decisions": [{"text": d.text, "by": d.decided_by, "day": _day(d.ts, tz)} for d in reversed(active)],
+        "decisions": [{"text": d.text, "by": d.decided_by, "day": _day(d.ts, tz), "pending": not d.confirmed}
+                      for d in reversed(active)],
         "replaced": [{"text": d.text, "by": d.decided_by, "day": _day(d.ts, tz)} for d in reversed(replaced)],
         "open": [{"task": a.task, "owner": a.owner, "due": a.due} for a in items if not a.done],
         "done": [{"task": a.task, "owner": a.owner} for a in items if a.done],
@@ -38,7 +40,7 @@ def to_text(p: dict, bot_name: str = "KREUU") -> str:
     out = [f"📋 Progress report · {p['name']} · {p['updated']}", ""]
     out.append(f"✅ Decisions ({len(p['decisions'])})")
     out += [f"{i}. {d['text']}" + (f" ({d['by']}, {d['day']})" if d['by'] else f" ({d['day']})")
-            for i, d in enumerate(p["decisions"], 1)] or [f"None yet. Agree on something and say “@{bot_name} log that”."]
+            + (" ⏳ waiting for ✅" if d.get("pending") else "") for i, d in enumerate(p["decisions"], 1)] or [f"None yet. Agree on something and say “@{bot_name} log that”."]
     out += ["", f"📝 To do ({len(p['open'])})"]
     out += [f"• {a['task']}" + (f" → {a['owner']}" if a['owner'] else "") + (f" (due {a['due']})" if a['due'] else "")
             for a in p["open"]] or [f"Nothing open. Ask “@{bot_name} action items” after a planning chat."]
@@ -52,7 +54,7 @@ def to_text(p: dict, bot_name: str = "KREUU") -> str:
 def to_markdown(p: dict) -> str:
     md = [f"# {p['name']}: decisions & progress", f"_Updated {p['updated']} · made with KREUU_", "", "## Decisions"]
     md += [f"{i}. **{d['text']}**" + (f" (by {d['by']}, {d['day']})" if d['by'] else f" ({d['day']})")
-           for i, d in enumerate(p["decisions"], 1)] or ["No decisions saved yet."]
+           + (" (waiting for the group's ✅)" if d.get("pending") else "") for i, d in enumerate(p["decisions"], 1)] or ["No decisions saved yet."]
     md += ["", "## To do"] + ([f"- [ ] {a['task']}" + (f" (owner: {a['owner']})" if a['owner'] else "")
                                + (f" (due {a['due']})" if a['due'] else "") for a in p["open"]] or ["Nothing open."])
     if p["done"]:
@@ -65,7 +67,8 @@ def to_markdown(p: dict) -> str:
 def to_page(p: dict) -> str:
     """The read-only share page: clean, printable (Save as PDF), not indexed by search engines."""
     e = html.escape
-    dec = "".join(f"<li><b>{e(d['text'])}</b><span>{e(d['by'] + ' · ' if d['by'] else '')}{e(d['day'])}</span></li>"
+    dec = "".join(f"<li><b>{e(d['text'])}</b><span>{e(d['by'] + ' · ' if d['by'] else '')}{e(d['day'])}"
+                  f"{' · waiting for the group’s ✅' if d.get('pending') else ''}</span></li>"
                   for d in p["decisions"]) or "<li class='none'>No decisions saved yet.</li>"
     todo = "".join(f"<li><i></i><b>{e(a['task'])}</b><span>{e(a['owner'])}{e(' · due ' + a['due'] if a['due'] else '')}</span></li>"
                    for a in p["open"]) or "<li class='none'>Nothing open.</li>"

@@ -35,6 +35,9 @@ SCHEMA = [
         decided_by TEXT NOT NULL DEFAULT '', source_message_id TEXT NOT NULL DEFAULT '',
         replaces TEXT NOT NULL DEFAULT '', ts BIGINT NOT NULL, active INTEGER NOT NULL DEFAULT 1, seq BIGINT NOT NULL DEFAULT 0)""",
     "CREATE INDEX IF NOT EXISTS ix_decisions_group ON decisions (group_key, ts)",
+    """CREATE TABLE IF NOT EXISTS decision_scans (
+        group_key TEXT PRIMARY KEY, last_ts BIGINT NOT NULL DEFAULT 0, proposal TEXT NOT NULL DEFAULT '',
+        proposal_ts BIGINT NOT NULL DEFAULT 0)""",
     """CREATE TABLE IF NOT EXISTS action_items (
         id TEXT PRIMARY KEY, group_key TEXT NOT NULL, task TEXT NOT NULL,
         owner TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '',
@@ -131,6 +134,10 @@ class SQLStore:
             raise ValueError(f"Unsupported DATABASE_URL: {database_url}")
         for stmt in SCHEMA:
             self._exec(stmt)
+        try:   # added 16 Dec 2026: decisions KREUU spotted itself, waiting for the group's ✅
+            self._exec("ALTER TABLE decisions ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 1")
+        except Exception:
+            pass   # already there
         self.fts = False
         if not self._pg:
             try:  # full-text search over 90 days of chat + shared documents
@@ -300,18 +307,49 @@ class SQLStore:
 
     # -- decisions -----------------------------------------------------------
     def add_decision(self, d: Decision) -> None:
-        self._exec("INSERT INTO decisions (id, group_key, text, decided_by, source_message_id, replaces, ts, active, seq) "
-                   "VALUES (?,?,?,?,?,?,?,?,?)",
+        self._exec("INSERT INTO decisions (id, group_key, text, decided_by, source_message_id, replaces, ts, active, "
+                   "seq, confirmed) VALUES (?,?,?,?,?,?,?,?,?,?)",
                    (d.id, d.group_key, d.text, d.decided_by, d.source_message_id, d.replaces, d.ts, int(d.active),
-                    _seq()))
+                    _seq(), int(d.confirmed)))
 
     def decisions(self, group_key: str, include_inactive: bool = False) -> list[Decision]:
-        q = "SELECT id, text, decided_by, source_message_id, replaces, ts, active FROM decisions WHERE group_key=?"
+        q = ("SELECT id, text, decided_by, source_message_id, replaces, ts, active, confirmed FROM decisions "
+             "WHERE group_key=?")
         if not include_inactive:
             q += " AND active=1"
         rows = self._rows(q + " ORDER BY ts, seq", (group_key,))
         return [Decision(group_key=group_key, id=i, text=t, decided_by=b, source_message_id=s,
-                         replaces=r, ts=ts, active=bool(a)) for i, t, b, s, r, ts, a in rows]
+                         replaces=r, ts=ts, active=bool(a), confirmed=bool(c)) for i, t, b, s, r, ts, a, c in rows]
+
+    def confirm_decisions(self, group_key: str, ids: list[str] | None = None, older_than: int | None = None) -> int:
+        """Mark KREUU's proposals as agreed: the given ones, or any nobody objected to before `older_than`."""
+        if ids is not None:
+            n = 0
+            for i in ids:
+                n += self._exec("UPDATE decisions SET confirmed=1 WHERE group_key=? AND id=? AND active=1 "
+                                "AND confirmed=0", (group_key, i))
+            return n
+        return self._exec("UPDATE decisions SET confirmed=1 WHERE group_key=? AND confirmed=0 AND active=1 AND ts<?",
+                          (group_key, older_than or 0))
+
+    def drop_decision(self, group_key: str, decision_id: str) -> bool:
+        return self._exec("DELETE FROM decisions WHERE group_key=? AND id=? AND confirmed=0",
+                          (group_key, decision_id)) > 0
+
+    def decision_scan(self, group_key: str) -> dict:
+        rows = self._rows("SELECT last_ts, proposal, proposal_ts FROM decision_scans WHERE group_key=?", (group_key,))
+        return ({"last_ts": rows[0][0], "proposal": rows[0][1], "proposal_ts": rows[0][2]} if rows
+                else {"last_ts": 0, "proposal": "", "proposal_ts": 0})
+
+    def set_decision_scan(self, group_key: str, last_ts: int | None = None, proposal: str | None = None,
+                          proposal_ts: int | None = None) -> None:
+        cur = self.decision_scan(group_key)
+        vals = (last_ts if last_ts is not None else cur["last_ts"],
+                proposal if proposal is not None else cur["proposal"],
+                proposal_ts if proposal_ts is not None else cur["proposal_ts"])
+        self._exec("DELETE FROM decision_scans WHERE group_key=?", (group_key,))
+        self._exec("INSERT INTO decision_scans (group_key, last_ts, proposal, proposal_ts) VALUES (?,?,?,?)",
+                   (group_key, *vals))
 
     def deactivate_decision(self, group_key: str, decision_id: str) -> bool:
         return self._exec("UPDATE decisions SET active=0 WHERE group_key=? AND id=?", (group_key, decision_id)) > 0
@@ -396,7 +434,7 @@ class SQLStore:
         counts = {"messages": self.clear_messages(group_key),
                   "decisions": self.clear_decisions(group_key),
                   "action_items": self.clear_action_items(group_key)}
-        for table in ("reminders", "usage", "group_settings", "group_lifecycle", "group_shares"):
+        for table in ("reminders", "usage", "group_settings", "group_lifecycle", "group_shares", "decision_scans"):
             self._exec(f"DELETE FROM {table} WHERE group_key=?", (group_key,))
         self._exec("UPDATE setups SET status='deleted' WHERE group_key=?", (group_key,))
         return counts
