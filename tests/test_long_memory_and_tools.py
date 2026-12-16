@@ -109,9 +109,11 @@ def test_recap_time_ranges(store):
     eng.receive(msg("B", "fresh from this morning", NOW - 3600))
     r = eng.receive(msg("C", "@KREUU recap today", NOW))
     assert r.action == Action.RECAP and "Recap of today" in r.text
-    assert "fresh from this morning" in spy.calls[-1]["user"] and "last month" not in spy.calls[-1]["user"]
+    recap = [c for c in spy.calls if "Summarise these group chat notes" in c["system"]]
+    assert "fresh from this morning" in recap[-1]["user"] and "last month" not in recap[-1]["user"]
     eng.receive(msg("C", "@KREUU summarise the last 30 days", NOW + 5))
-    assert "old news from last month" in spy.calls[-1]["user"]
+    recap = [c for c in spy.calls if "Summarise these group chat notes" in c["system"]]
+    assert "old news from last month" in recap[-1]["user"]
 
 
 def test_parse_range():
@@ -343,6 +345,5 @@ def test_daily_group_limit(store):
     assert all(r.action == Action.CHAT for r in replies[:3])
     assert "today's limit" in replies[3].text
     assert replies[4] is None                                  # only warns once a day
-    assert "Decisions" in eng.receive(msg("B", "@KREUU what have we decided?", NOW + 10)).text \
-        or "No decisions" in eng.receive(msg("C", "@KREUU what have we decided?", NOW + 11)).text
+    assert "agreed on yet" in eng.receive(msg("B", "@KREUU what have we decided?", NOW + 10)).text  # still works
     assert eng.receive(msg("A", "@KREUU question again?", NOW + 86400)).action == Action.CHAT  # new day

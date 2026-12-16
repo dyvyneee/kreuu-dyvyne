@@ -156,7 +156,7 @@ def test_provider_failure_is_graceful(store):
 def test_suggests_logging_decisions(engine, store):
     store.save_settings(GroupSettings(group_key="discord:g1", suggest_decisions=True))
     r = say(engine, "Amara", "ok we've decided, Friday it is")
-    assert r and "Want me to save it" in r.text
+    assert r and "Sounds like the group agreed on" in r.text and "Friday" in r.text
     assert say(engine, "Bola", "we have agreed then") is None  # no repeat spam
 
 

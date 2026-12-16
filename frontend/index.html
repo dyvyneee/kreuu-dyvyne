@@ -2680,12 +2680,12 @@ function dashCard(g){
     const li = (main, sub) => `<li><b>${esc(main)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</li>`;
     const draw = d => {
       if (!d.ready){ box.innerHTML = `<p class="dash-note">${esc(d.message)}</p>`; return; }
-      const dec = d.decisions.map(x => li(x.text, [x.by, x.day].filter(Boolean).join(' · '))).join('');
+      const dec = d.decisions.map(x => li(x.text, [x.by, x.day, x.pending && 'waiting for the group’s ✅'].filter(Boolean).join(' · '))).join('');
       const todo = d.open.map(x => li(x.task, [x.owner, x.due && 'due ' + x.due].filter(Boolean).join(' · '))).join('');
       const done = d.done.map(x => `<li class="done"><b>${esc(x.task)}</b></li>`).join('');
       box.innerHTML = `
         <h3>Decisions <small>${d.decisions.length}</small></h3>
-        ${dec ? `<ol class="dash-list">${dec}</ol>` : '<p class="dash-note">None yet. When the group agrees on something, say <code>@KREUU log that</code>.</p>'}
+        ${dec ? `<ol class="dash-list">${dec}</ol>` : '<p class="dash-note">None yet. When the group agrees on something, KREUU suggests it for the record. You can also say <code>@KREUU log that</code>.</p>'}
         <h3>To do <small>${d.open.length}</small></h3>
         ${todo ? `<ul class="dash-list todo">${todo}</ul>` : '<p class="dash-note">Nothing open. After a planning chat, ask <code>@KREUU action items</code>.</p>'}
         ${done ? `<h3>Done <small>${d.done.length}</small></h3><ul class="dash-list todo">${done}</ul>` : ''}

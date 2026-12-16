@@ -92,6 +92,7 @@ class Decision:
     id: str = field(default_factory=new_id)
     ts: int = field(default_factory=now)
     active: bool = True
+    confirmed: bool = True      # False = KREUU spotted it and is waiting for the group's ✅
 
 
 @dataclass

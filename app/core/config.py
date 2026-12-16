@@ -68,9 +68,11 @@ class Settings:
     anthropic_api_key: str = ""
     openai_api_key: str = ""
     openai_base_url: str = "https://api.openai.com/v1"
-    ai_timeout_seconds: float = 45.0
+    ai_timeout_seconds: float = 30.0
     ai_max_output_tokens: int = 2048
     ai_fallback_models: tuple[str, ...] = ()   # tried in order when the main model is out of quota
+    groq_api_key: str = ""                     # optional: fast first answers from OpenAI's gpt-oss on Groq (free plan)
+    groq_model: str = "openai/gpt-oss-120b"
 
     # Storage: sqlite:///path.db (default) or postgresql://user:pass@host/db
     database_url: str = "sqlite:///kreuu.db"
@@ -142,7 +144,9 @@ def load_settings() -> Settings:
         anthropic_api_key=_env("ANTHROPIC_API_KEY"),
         openai_api_key=_env("OPENAI_API_KEY"),
         openai_base_url=_env("OPENAI_BASE_URL", "https://api.openai.com/v1"),
-        ai_timeout_seconds=float(_env("KREUU_AI_TIMEOUT", "45")),
+        ai_timeout_seconds=float(_env("KREUU_AI_TIMEOUT", "30")),
+        groq_api_key=_env("GROQ_API_KEY"),
+        groq_model=_env("KREUU_GROQ_MODEL", "openai/gpt-oss-120b"),
         ai_max_output_tokens=int(_env("KREUU_AI_MAX_TOKENS", "2048")),
         ai_fallback_models=tuple(m.strip() for m in _env("KREUU_AI_FALLBACK_MODELS").split(",") if m.strip()),
         database_url=_env("DATABASE_URL", "sqlite:///kreuu.db"),
