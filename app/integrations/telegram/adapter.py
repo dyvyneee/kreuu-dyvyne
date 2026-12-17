@@ -327,7 +327,7 @@ def join_announcement(group: str = "") -> str:
             "teammate. I can read messages in this group so I can catch people up, save decisions and answer when "
             "you mention @KREUU. I only remember things inside this group.\n\n"
             "Try: @KREUU help · @KREUU catch me up · @KREUU be quiet (I'll only reply when mentioned).\n"
-            "Admins can remove me any time. Questions: hello@kreuu.org")
+            "KREUU is for adults (18+). Admins can remove me any time. Questions: hello@kreuu.org")
 
 
 def _call_safe(token: str, method: str, payload: dict) -> None:

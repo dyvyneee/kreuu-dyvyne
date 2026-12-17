@@ -137,7 +137,7 @@ class KreuuBot(discord.Client):
                          f"Right now I'm **{p.emoji} {p.name}**: {p.tagline}.\n"
                          "• **@KREUU help** to see what I can do\n• **@KREUU catch me up** for a summary\n"
                          "• **@KREUU be quiet** and I'll only reply when mentioned\n• **/personality** to change my vibe\n\n"
-                         "Admins can remove me any time. Questions: hello@kreuu.org"),
+                         "KREUU is for adults (18+). Admins can remove me any time. Questions: hello@kreuu.org"),
             colour=discord.Colour.from_str(p.colour[1]))
         embed.set_thumbnail(url=self.avatar_url(p.key))
         embed.set_footer(text="KREUU is free while in development · kreuu.org")

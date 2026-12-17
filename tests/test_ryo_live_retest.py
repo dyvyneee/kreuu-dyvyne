@@ -226,8 +226,8 @@ def test_age_rules_on_the_website(monkeypatch, tmp_path):
     assert r.status_code == 422 and "18" in r.json()["error"]
     base = {"email": "d@x.co", "app": "discord", "group_name": "Crew"}
     assert c.post("/api/v1/setups", json=base).status_code == 422
-    assert c.post("/api/v1/setups", json={**base, "adult": True}).status_code == 422          # members 13+ too
-    out = c.post("/api/v1/setups", json={**base, "adult": True, "members_13": True})
+    assert c.post("/api/v1/setups", json={**base, "adult": True}).status_code == 422          # every member must be 18+ too
+    out = c.post("/api/v1/setups", json={**base, "adult": True, "members_18": True})
     assert out.status_code == 201
     data = container.get_container().store.get_setup(out.json()["setup_id"])["data"]
-    assert data["adult_confirmed_at"] and data["members_13_confirmed_at"]
+    assert data["adult_confirmed_at"] and data["members_18_confirmed_at"]

@@ -72,7 +72,7 @@ def test_team_actions_links_codes_complaints_and_audit(monkeypatch, tmp_path):
     code = [m for m in box if m[0] == "ada@x.co"][-1][1].split()[0]
     user = {"authorization": "Bearer " + client.post("/api/v1/account/verify",
                                                      json={"email": "ada@x.co", "code": code}).json()["token"]}
-    sid = client.post("/api/v1/setups", headers=user, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Crew"}).json()["setup_id"]
+    sid = client.post("/api/v1/setups", headers=user, json={"adult": True, "members_18": True, "app": "discord", "group_name": "Crew"}).json()["setup_id"]
     c.website.connect_group(sid, "discord:42", "Crew server", {"platform": "discord", "id": "9", "name": "sram"})
     c.support.store.add_signup("support", "ada@x.co", {"last_message": "KREUU isn't replying", "transcript": "..."})
 

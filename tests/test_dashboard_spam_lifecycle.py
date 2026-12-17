@@ -100,10 +100,10 @@ def signin(client, monkeypatch, email="ada@x.co"):
 
 
 def test_setup_needs_a_verified_email_and_belongs_to_it(client, monkeypatch):
-    r = client.post("/api/v1/setups", json={"adult": True, "members_13": True, "email": "ada@x.co", "app": "discord", "group_name": "Crew"})
+    r = client.post("/api/v1/setups", json={"adult": True, "members_18": True, "email": "ada@x.co", "app": "discord", "group_name": "Crew"})
     assert r.status_code == 401 and r.json()["needs_verification"]
     h, _ = signin(client, monkeypatch, "Ada@X.co")
-    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_13": True, "email": "someone-else@x.co", "app": "discord",
+    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_18": True, "email": "someone-else@x.co", "app": "discord",
                                                        "group_name": "Crew"}).json()
     me = client.post("/api/v1/account/me", headers=h).json()
     assert me["email"] == "ada@x.co" and [g["group_name"] for g in me["groups"]] == ["Crew"]
@@ -143,7 +143,7 @@ def test_dashboard_change_settings_and_see_who_added_kreuu(client, monkeypatch):
     from app.core.container import get_container
     c = get_container()
     h, box = signin(client, monkeypatch)
-    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_13": True, "app": "telegram", "group_name": "Crew", "persona": "guide"}).json()
+    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_18": True, "app": "telegram", "group_name": "Crew", "persona": "guide"}).json()
     sid = d["setup_id"]
     assert client.post("/api/v1/account/me", headers=h).json()["groups"][0]["status"] == "pending"
 
@@ -182,9 +182,9 @@ def test_a_group_belongs_to_one_account(client, monkeypatch):
     c = get_container()
     h1, _ = signin(client, monkeypatch, "ada@x.co")
     h2, _ = signin(client, monkeypatch, "eve@x.co")
-    a = client.post("/api/v1/setups", headers=h1, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Crew"}).json()["setup_id"]
-    e = client.post("/api/v1/setups", headers=h2, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Mine now"}).json()["setup_id"]
-    a2 = client.post("/api/v1/setups", headers=h1, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Crew v2"}).json()["setup_id"]
+    a = client.post("/api/v1/setups", headers=h1, json={"adult": True, "members_18": True, "app": "discord", "group_name": "Crew"}).json()["setup_id"]
+    e = client.post("/api/v1/setups", headers=h2, json={"adult": True, "members_18": True, "app": "discord", "group_name": "Mine now"}).json()["setup_id"]
+    a2 = client.post("/api/v1/setups", headers=h1, json={"adult": True, "members_18": True, "app": "discord", "group_name": "Crew v2"}).json()["setup_id"]
     c.website.connect_group(a, "discord:999", "Crew server")
     with pytest.raises(FormError, match="another KREUU account"):
         c.website.connect_group(e, "discord:999", "Crew server")       # Eve can't take over Ada's server
@@ -196,7 +196,7 @@ def test_a_group_belongs_to_one_account(client, monkeypatch):
 
 def test_private_links_still_work(client, monkeypatch):
     h, _ = signin(client, monkeypatch)
-    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Crew"}).json()
+    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_18": True, "app": "discord", "group_name": "Crew"}).json()
     v = client.post("/api/v1/manage/view", json={"keys": [d["manage_key"], "x" * 30]}).json()
     assert v["invalid"] == ["x" * 30] and v["groups"][0]["group_name"] == "Crew"
     assert "ada@x.co" not in str(v)                                    # a link never reveals the email
@@ -224,7 +224,7 @@ def test_export_progress_report_in_chat_and_share_page(client, monkeypatch):
     from app.core.ai.types import ActionItem
     c = get_container()
     h, _ = signin(client, monkeypatch)
-    sid = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_13": True, "app": "telegram", "group_name": "Crew"}).json()["setup_id"]
+    sid = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_18": True, "app": "telegram", "group_name": "Crew"}).json()["setup_id"]
     assert client.post(f"/api/v1/account/groups/{sid}/progress", headers=h).json()["ready"] is False
     c.store.complete_setup(sid, "telegram:-77", "Final year crew")
     c.store.add_decision(Decision(group_key="telegram:-77", text="Present on Friday", decided_by="Ada"))

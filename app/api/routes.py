@@ -51,8 +51,7 @@ async def body(request: Request) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-ADULT_ONLY = ("KREUU accounts are for people aged 18 or over. Tick the box to confirm you're 18 or older. "
-              "(Groups can include members from 13.)")
+ADULT_ONLY = "KREUU is for people aged 18 or over. Tick the box to confirm you're 18 or older."
 
 
 def client_ip(request: Request) -> str:
@@ -543,8 +542,8 @@ async def setups(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
     if d.get("adult") is not True:
         return err(ADULT_ONLY, 422)
-    if d.get("members_13") is not True:
-        return err("Everyone in the group needs to be 13 or older, and to know KREUU is there. Tick the box to "
+    if d.get("members_18") is not True:
+        return err("Everyone in the group needs to be 18 or older, and to know KREUU is there. Tick the box to "
                    "confirm.", 422)
     if c.settings.require_verified_email:
         me = c.accounts.who(bearer(request))
