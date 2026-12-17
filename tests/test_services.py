@@ -67,9 +67,14 @@ def test_setup_view_hides_email(store):
 
 
 def test_setup_callback_applies_settings(store):
-    s = site(store, discord_client_id="1")
+    s = site(store, discord_client_id="1", discord_client_secret="x")
     sid = s.create_setup(SETUP)["setup_id"]
-    settings = s.complete_discord_setup(sid, "112233445566778899")
+    s._exchange_discord_code = lambda code: {"guild": {"id": "112233445566778899", "name": "Crew"},
+                                             "access_token": "t"}
+    s._discord_me = lambda tok: {"id": "42", "username": "amara"}
+    with pytest.raises(FormError):          # a guild id in the URL, with no code to check it, is refused
+        s.complete_discord_setup(sid, "999999999999")
+    settings = s.complete_discord_setup(sid, "999999999999", code="abc")   # Discord's answer wins over the URL
     saved = store.get_settings("discord:112233445566778899")
     assert saved.persona == "challenger" and saved.suggest_decisions and saved.memory_enabled
     assert saved.group_name == "Final year crew" and saved.reply_mode == "mention"

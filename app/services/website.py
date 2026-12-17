@@ -119,6 +119,10 @@ class WebsiteService:
                  "group_type": _clean(data.get("group_type"), 40), "persona": persona,
                  "speak": _clean(data.get("speak"), 30) or "smart", "helps": helps,
                  "memory": data.get("memory") is not False, "app": app}
+        if data.get("adult") is True:            # what the person confirmed, and when (kept as a record)
+            clean["adult_confirmed_at"] = int(time.time())
+        if data.get("members_18") is True:
+            clean["members_18_confirmed_at"] = int(time.time())
         setup_id = self.store.create_setup(clean, platform=app)
         self._tell("setup", {"email": email, "group": group, "app": app, "personality": clean["persona"],
                              "name": clean["name"], "setup_code": setup_id})
@@ -234,6 +238,10 @@ class WebsiteService:
         """Discord redirect after 'Add to server'. With a client secret we ask Discord which
         server it really was and who added it, instead of trusting the URL."""
         guild_name, installer = "", None
+        if not (code and self.settings.discord_client_secret):
+            # Without the code exchange, the server id in the address could be anyone's: never trust it.
+            raise FormError("KREUU joined, but this link can't prove which server it was. A server admin can finish "
+                            "by typing “@KREUU connect” and your setup code in any channel.")
         if code and self.settings.discord_client_secret:
             token = self._exchange_discord_code(code)
             guild = token.get("guild") or {}

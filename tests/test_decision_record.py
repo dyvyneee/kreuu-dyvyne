@@ -61,19 +61,23 @@ def test_silence_counts_only_after_the_group_was_shown_the_proposal():
     r = planning_chat(eng)
     assert not any(d.confirmed for d in store.decisions(KEY))
     say(eng, "Ryo", "morning all", T0 + PENDING_HOURS * 3600 + 400)
+    eng.sweep_decisions("discord", now_ts=T0 + PENDING_HOURS * 3600 + 410)
     assert not any(d.confirmed for d in store.decisions(KEY))     # never delivered: never saved by silence
-    eng.delivered(KEY, r, ts=T0 + 300)                             # the proposal reached the chat
+    eng.delivered(KEY, r, ["m-1"], ts=T0 + 300)                    # the proposal reached the chat
     say(eng, "Ryo", "afternoon all", T0 + PENDING_HOURS * 3600 + 500)
-    ds = store.decisions(KEY)
-    assert ds and all(d.confirmed and d.confirmed_by == "silence" for d in ds)
+    assert not any(d.confirmed for d in store.decisions(KEY))     # a chat message never saves anything
+    eng.sweep_decisions("discord", now_ts=T0 + PENDING_HOURS * 3600 + 510)
+    ds = {d.text: d for d in store.decisions(KEY)}
+    jollof, ryo = ds["Jollof and drinks from Mama's kitchen"], ds["Ryo presents"]
+    assert jollof.confirmed and jollof.confirm_kind == "silence"   # Ada proposed, Chidi agreed: silence saves it
+    assert not ryo.confirmed                                       # one person's statement always needs a ✅
 
 
 def test_catch_up_writes_what_it_reports():
     store, eng = setup()
     store.save_settings(GroupSettings(group_key=KEY, memory_enabled=True))
     say(eng, "Ada", "setup at 10:00", T0)
-    say(eng, "Ada", "we'll do setup at 13:00 instead", T0 + 10)   # too early for KREUU to check by itself
-    assert store.decisions(KEY) == []
+    say(eng, "Ada", "we'll do setup at 13:00 instead", T0 + 10)
     r = say(eng, "Bola", "@KREUU catch me up", T0 + 3600)
     assert "Setup at 13:00 instead" in r.text and PROPOSAL_HEAD in r.text
     assert any("13:00" in d.text for d in store.decisions(KEY))

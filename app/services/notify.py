@@ -28,6 +28,7 @@ from app.core.config import Settings
 log = logging.getLogger("kreuu.notify")
 
 TITLES = {
+    "error": "Something broke (KREUU error alert)",
     "waitlist": "New waitlist sign-up",
     "partner": "New partnership request",
     "feedback": "New feedback / review",

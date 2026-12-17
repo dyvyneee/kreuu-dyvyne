@@ -1,0 +1,41 @@
+# Runs every test on every pull request and every push to main, on SQLite and on Postgres (what Railway uses).
+# Free on GitHub. A red ✗ on a pull request means: don't merge yet.
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: kreuu
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt reportlab   # reportlab: tests make sample PDFs
+      - name: Tests
+        env:
+          KREUU_TEST_POSTGRES_URL: ${{ matrix.database == 'postgres' && 'postgresql://postgres:test@localhost:5432/kreuu' || '' }}
+        run: python -m pytest -q tests
+      - name: No secrets in the code
+        run: |
+          if git grep -nE "(gsk_[A-Za-z0-9]{20}|sk-[A-Za-z0-9]{32}|AIza[0-9A-Za-z_-]{30}|re_[A-Za-z0-9]{24}|xox[bp]-[0-9A-Za-z-]{20})" -- . ':!tests'; then
+            echo "A key or token is in the code. Remove it and put it only in Railway's Variables."; exit 1; fi

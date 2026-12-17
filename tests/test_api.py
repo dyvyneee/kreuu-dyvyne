@@ -22,7 +22,7 @@ def client(monkeypatch, tmp_path):
     return TestClient(app.main.app)
 
 
-SETUP = {"name": "D", "email": "d@x.co", "app": "discord", "group_name": "Crew", "persona": "warm",
+SETUP = {"adult": True, "members_18": True, "name": "D", "email": "d@x.co", "app": "discord", "group_name": "Crew", "persona": "warm",
          "speak": "smart", "helps": ["summarise"], "memory": True}
 
 
@@ -71,9 +71,10 @@ def test_setup_connect_page_go_and_callback(client):
     tg = client.get(f"/go/{sid}/telegram", follow_redirects=False)
     assert tg.headers["location"] == f"https://t.me/KreuuBot?startgroup={sid}"
     assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "pending"
+    # a server id typed into the address proves nothing: without Discord's code exchange it's refused
     cb = client.get(f"/api/v1/discord/callback?state={sid}&guild_id=998877665544", follow_redirects=False)
-    assert cb.status_code == 303 and cb.headers["location"] == f"/connect/{sid}?connected=1"
-    assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "connected"
+    assert cb.status_code == 200 and "prove which server" in cb.text and f"@KREUU connect {sid}" in cb.text
+    assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "pending"
     assert client.get("/connect/doesnotexist").status_code == 404
 
 
@@ -85,7 +86,43 @@ def test_avatars_and_personas(client):
     assert client.get("/static/avatars/../config.py").status_code == 404
 
 
-def test_dashboard_flow(client):
+def test_old_password_accounts_are_retired_by_default(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/t2.db")
+    monkeypatch.setenv("KREUU_AI_PROVIDER", "mock")
+    monkeypatch.setenv("KREUU_JWT_SECRET", "x" * 40)
+    monkeypatch.setenv("KREUU_PUBLIC_BASE_URL", "https://api.kreuu.org")
+    from app.core import container as cont
+    cont.get_container.cache_clear() if hasattr(cont.get_container, "cache_clear") else None
+    import importlib
+    import app.main as main
+    importlib.reload(main)
+    from fastapi.testclient import TestClient
+    c = TestClient(main.app)
+    r = c.post("/auth/register", json={"email": "u@x.co", "password": "Secret123", "name": "Ada"})
+    assert r.status_code == 410                                  # no unverified accounts, no unlimited AI
+    assert c.post("/assistant/requests", json={"prompt": "hi"}).status_code == 410
+    page = c.get("/privacy")
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+    assert page.headers["x-content-type-options"] == "nosniff" and "max-age" in page.headers["strict-transport-security"]
+    assert c.get("/vendor/fonts.css").status_code == 200 and c.get("/vendor/../config.py").status_code == 404
+    assert "cdn.jsdelivr" not in c.get("/").text and "cdnjs" not in c.get("/").text
+    cors = c.options("/api/v1/support", headers={"origin": "https://evil.example", "access-control-request-method": "POST"})
+    assert cors.headers.get("access-control-allow-origin") != "https://evil.example"
+
+
+def test_visitor_address_cannot_be_faked():
+    from starlette.requests import Request
+    from app.api.routes import client_ip
+    req = Request({"type": "http", "headers": [(b"x-forwarded-for", b"6.6.6.6, 203.0.113.9"),
+                                               (b"cf-connecting-ip", b"7.7.7.7")], "client": ("10.0.0.1", 1)})
+    assert client_ip(req) == "203.0.113.9"                      # the entry Railway added, not what was typed
+
+
+def test_dashboard_flow(client, monkeypatch):
+    import dataclasses
+    from app.core.container import get_container
+    c = get_container()
+    object.__setattr__(c, "settings", dataclasses.replace(c.settings, legacy_accounts=True))   # KREUU_LEGACY_ACCOUNTS=1
     r = client.post("/auth/register", json={"email": "u@x.co", "password": "Secret123", "name": "Ada"})
     assert r.status_code == 201
     h = {"Authorization": "Bearer " + r.json()["access_token"]}

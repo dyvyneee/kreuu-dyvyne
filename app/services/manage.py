@@ -165,17 +165,22 @@ class ManageService:
                                              "changed": ", ".join(sorted(c.keys()))})
         return self.view_setup(self.store.get_setup(s["id"]))
 
-    def forget(self, key: str) -> dict:
-        return self.forget_setup(self._setup(key))
+    def forget(self, key: str, confirm: str = "") -> dict:
+        return self.forget_setup(self._setup(key), confirm)
 
-    def forget_setup(self, s: dict) -> dict:
-        """Clear KREUU's memory of the group (chat, files, decisions, tasks). Settings stay."""
+    def forget_setup(self, s: dict, confirm: str = "") -> dict:
+        """Clear KREUU's memory of the group and its private channels (chat, files, decisions, tasks). Settings
+        stay. Needs the word CLEAR typed, and hands back a copy of the record made just before."""
         if s["status"] != "connected" or not s["group_key"]:
             raise FormError("KREUU isn't in a group yet, so there's nothing to clear.")
+        if (confirm or "").strip().upper() != "CLEAR":
+            raise FormError("Type CLEAR to confirm. This deletes everything KREUU remembers about the group.")
+        from app.services import progress
         gk = s["group_key"]
-        counts = {"messages": self.store.clear_messages(gk), "decisions": self.store.clear_decisions(gk),
-                  "action_items": self.store.clear_action_items(gk)}
-        return {"ok": True, "cleared": counts}
+        record = progress.to_markdown(progress.build(self.store, gk, s["data"].get("group_name", "")))
+        counts = self.store.wipe_memory(gk)
+        self.store.bump("memory_wiped_dashboard")
+        return {"ok": True, "cleared": counts, "record": record}
 
     # ---------------------------------------------------------------- decisions & progress
     def share_url(self, group_key: str) -> str:

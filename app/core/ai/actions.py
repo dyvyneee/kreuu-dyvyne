@@ -24,7 +24,9 @@ _RULES: list[tuple[Action, re.Pattern[str]]] = [
     (Action.EXPORT, re.compile(
         r"^\s*export\b|\b(progress (report|doc|document|update|page)|status report|decision log|"
         r"export (our |the )?(decisions|progress|notes)|document (our|the) (decisions|progress))\b", re.I)),
-    (Action.FORGET, re.compile(r"\b(forget|delete|remove|undo)\b.*\b(decision|that|last|everything|memory)\b|"
+    (Action.FORGET, re.compile(r"\bforget (about )?me\b|\b(delete|erase|remove) (all )?(of )?my (messages|data|stuff)\b|"
+                               r"\bwhat (do|did) you (have|know|keep|store|remember) (on|about) me\b|"
+                               r"\b(forget|delete|remove|undo)\b.*\b(decision|that|last|everything|memory)\b|"
                                r"^\s*(undo|restore( that| it)?)\s*[.!]*$", re.I)),
     (Action.LIST_DECISIONS, re.compile(
         r"\b(what|which|list|show|remind)\b.*\b(decide|decided|decisions?|agreed)\b"
@@ -50,7 +52,7 @@ _RULES: list[tuple[Action, re.Pattern[str]]] = [
         r"\b(this|that|the|my|our|attached)?\s*(doc|document|pdf|file|link|article|page|attachment|slides?|deck|"
         r"spreadsheet|sheet|image|photo|picture|screenshot|website|site|url)\b", re.I)),
     (Action.CATCH_UP, re.compile(
-        r"\b(catch me up|what did i miss|what have i missed|fill me in|i('m| am) back|since i (left|was (away|gone|offline))"
+        r"\b(catch me up|catch[- ]?up|what did i miss|what have i missed|fill me in|i('m| am) back|since i (left|was (away|gone|offline))"
         r"|what('s| has) been happening)\b", re.I)),
     (Action.RECAP, re.compile(
         r"\b(summar(ise|ize|y)|recap|tl;?dr|what happened|highlights?|digest)\b.*\b(today|yesterday|this week|last week|"

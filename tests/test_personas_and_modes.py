@@ -100,9 +100,17 @@ def test_quiet_mode_never_chimes(engine, store):
 def test_scribe_auto_logs_decisions(engine, store):
     store.save_settings(GroupSettings(group_key=KEY, reply_mode="smart", persona="scribe"))
     say(engine, "Tunde", "so Friday or Monday?")
-    r = say(engine, "Chidi", "ok we've decided, let's go with Friday for the demo")
+    say(engine, "Chidi", "let's go with Friday for the demo")
+    r = say(engine, "Tunde", "ok agreed")       # two people agreed: the Scribe saves it without asking
     assert r and r.saved_decisions and r.unprompted
     assert "Friday" in store.decisions(KEY)[0].text
+
+
+def test_scribe_never_saves_one_persons_statement(engine, store):
+    store.save_settings(GroupSettings(group_key=KEY, reply_mode="smart", persona="scribe"))
+    r = say(engine, "Chidi", "we've decided, let's go with Friday for the demo")
+    assert r and not r.saved_decisions and "needs someone's ✅" in r.text
+    assert not store.decisions(KEY)[0].confirmed
 
 
 def test_non_scribe_offers_once(engine, store):
@@ -122,7 +130,9 @@ def test_connect_code_in_chat(store):
     site = WebsiteService(store, Settings())
     eng = KreuuEngine(store, MockProvider(), on_connect=site.connect_group)
     sid = site.create_setup({"email": "a@b.co", "app": "discord", "group_name": "Crew", "persona": "coach"})["setup_id"]
-    r = say(eng, "Amara", f"@KREUU connect {sid}")
+    r = say(eng, "Bayo", f"@KREUU connect {sid}")                  # not an admin: can't take over the group
+    assert "Only a server or group admin" in r.text and store.get_settings(KEY).persona != "coach"
+    r = say(eng, "Amara", f"@KREUU connect {sid}", is_admin=True)
     assert "Connected" in r.text and store.get_settings(KEY).persona == "coach"
-    r = say(eng, "Amara", "@KREUU connect deadbeef00")
+    r = say(eng, "Amara", "@KREUU connect deadbeef00", is_admin=True)
     assert "doesn't exist" in r.text

@@ -51,7 +51,26 @@ async def body(request: Request) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+ADULT_ONLY = "KREUU is for people aged 18 or over. Tick the box to confirm you're 18 or older."
+
+
+def client_ip(request: Request) -> str:
+    """The visitor's real address, for rate limits. Railway's proxy APPENDS the address it saw to
+    X-Forwarded-For, so only the LAST entry is trustworthy: anything before it was typed by the visitor.
+    (Cloudflare is DNS-only for kreuu.org, so a CF-Connecting-IP header is also just visitor input.)"""
+    xff = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    return (xff[-1] if xff else "") or (request.client.host if request.client else "") or "anon"
+
+
+def legacy_accounts(c: Container) -> None:
+    """The old password accounts never verified an email and gave unlimited AI answers. Off unless
+    KREUU_LEGACY_ACCOUNTS=1 (nothing on the website uses them)."""
+    if not c.settings.legacy_accounts:
+        raise AuthError("This sign-in has been retired. Sign in at kreuu.org with a code sent to your email.", 410)
+
+
 def current_user(authorization: str = Header(default=""), c: Container = Depends(get_container)) -> dict:
+    legacy_accounts(c)
     token = authorization.removeprefix("Bearer ").strip()
     return c.auth.user_from_token(token)  # raises AuthError -> 401 via handler in main.py
 
@@ -104,6 +123,22 @@ def invite_discord(c: Container = Depends(get_container)):
                             status_code=302)
 
 
+@router.get("/health/ready")
+def ready(c: Container = Depends(get_container)):
+    """Deep check for uptime monitors: the database answers and the AI isn't out of allowance everywhere."""
+    from app.core.container import STATUS
+    problems = []
+    try:
+        c.store._rows("SELECT 1")
+    except Exception:
+        problems.append("database")
+    if c.settings.discord_bot_token and not str(STATUS.get("discord", "")).startswith("online"):
+        problems.append("discord")
+    body_ = {"status": "ok" if not problems else "degraded", "problems": problems}
+    return JSONResponse(body_, status_code=200 if not problems else 503,
+                        headers={"cache-control": "no-store"})
+
+
 @router.get("/health")
 def health(c: Container = Depends(get_container)):
     from app.core.container import STATUS
@@ -142,8 +177,7 @@ def storage_state(c: Container) -> str:
 @router.post("/api/v1/support")
 async def support(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
-    visitor = (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
-               or (request.client.host if request.client else "anon")).strip()
+    visitor = client_ip(request)
     try:
         return c.support.reply(d.get("messages") or [], visitor, str(d.get("email", ""))[:200], str(d.get("name", ""))[:80])
     except ValueError as e:
@@ -159,8 +193,12 @@ def bearer(request: Request) -> str:
 @router.post("/api/v1/account/code")
 async def account_code(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
+    if d.get("adult") is not True:
+        return err(ADULT_ONLY, 422)
     try:
-        return c.accounts.send_code(str(d.get("email", ""))[:250], _visitor(request))
+        out = c.accounts.send_code(str(d.get("email", ""))[:250], _visitor(request))
+        c.store.record_age_check(str(d.get("email", ""))[:250].strip().lower(), "account_18_plus")
+        return out
     except FormError as e:
         return err(str(e), 422)
 
@@ -204,7 +242,8 @@ async def account_group_forget(setup_id: str, request: Request, c: Container = D
     if not me:
         return err("Please sign in again.", 401)
     try:
-        return c.manage.forget_setup(c.manage.owned(me["email"], setup_id))
+        d = await body(request)
+        return c.manage.forget_setup(c.manage.owned(me["email"], setup_id), str(d.get("confirm", "")))
     except FormError as e:
         return err(str(e), 422)
 
@@ -266,8 +305,7 @@ async def account_signout(request: Request, c: Container = Depends(get_container
 
 # ---------------------------------------------------------------- people's dashboard (private links)
 def _visitor(request: Request) -> str:
-    return (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
-            or (request.client.host if request.client else "anon")).strip()
+    return client_ip(request)
 
 
 @router.post("/api/v1/manage/view")
@@ -296,7 +334,7 @@ async def manage_update(request: Request, c: Container = Depends(get_container))
 async def manage_forget(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
     try:
-        return c.manage.forget(str(d.get("key", "")))
+        return c.manage.forget(str(d.get("key", "")), str(d.get("confirm", "")))
     except FormError as e:
         return err(str(e), 422)
 
@@ -518,6 +556,11 @@ async def feedback(request: Request, c: Container = Depends(get_container)):
 @router.post("/api/v1/setups", status_code=201)
 async def setups(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
+    if d.get("adult") is not True:
+        return err(ADULT_ONLY, 422)
+    if d.get("members_18") is not True:
+        return err("Everyone in the group needs to be 18 or older, and to know KREUU is there. Tick the box to "
+                   "confirm.", 422)
     if c.settings.require_verified_email:
         me = c.accounts.who(bearer(request))
         if not me:
@@ -596,12 +639,14 @@ def avatar(name: str):
 # ---------------------------------------------------------------- auth + dashboard
 @router.post("/auth/register", status_code=201)
 async def register(request: Request, c: Container = Depends(get_container)):
+    legacy_accounts(c)
     d = await body(request)
     return c.auth.register(d.get("email", ""), d.get("password", ""), d.get("name", ""))
 
 
 @router.post("/auth/login")
 async def login(request: Request, c: Container = Depends(get_container)):
+    legacy_accounts(c)
     d = await body(request)
     return c.auth.login(d.get("email", ""), d.get("password", ""))
 
@@ -706,14 +751,32 @@ def _safe_handle(fn, update, c):
     import logging
     try:
         fn(update, c)
-    except Exception:
+    except Exception as exc:
         logging.getLogger("kreuu.telegram").exception("update failed")
+        from app.core.reliability import alerts_for
+        alerts_for(c.notifier).report("telegram message", exc)
 
 
 # ---------------------------------------------------------------- icons, link previews, SEO
 ASSETS = Path(__file__).resolve().parents[2] / "frontend" / "assets"
 PUBLIC_FILES = {"og.png": "image/png", "icon-512.png": "image/png", "icon-192.png": "image/png",
                 "apple-touch-icon.png": "image/png", "favicon-32.png": "image/png", "favicon.ico": "image/x-icon"}
+
+
+VENDOR = ASSETS / "vendor"
+VENDOR_TYPES = {".css": "text/css", ".js": "application/javascript", ".woff2": "font/woff2", ".txt": "text/plain"}
+
+
+@router.get("/vendor/{name}", include_in_schema=False)
+def vendor_file(name: str):
+    """Fonts and libraries served from kreuu.org itself: no third party sees our visitors, and nobody else's
+    server can change the code our pages run."""
+    path = VENDOR / name
+    kind = VENDOR_TYPES.get(Path(name).suffix)
+    if not kind or "/" in name or ".." in name or not path.is_file():
+        return err("Not found.", 404)
+    return FileResponse(path, media_type=kind, headers={"cache-control": "public, max-age=31536000, immutable",
+                                                         "access-control-allow-origin": "*"})
 
 
 @router.get("/{name}", include_in_schema=False)

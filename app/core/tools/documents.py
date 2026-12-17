@@ -96,16 +96,44 @@ def _xml_text(xml: str, para_tag: str) -> str:
     return re.sub(r"<[^>]+>", "", xml)
 
 
+ZIP_MAX_FILES = 3000              # members in one Office file
+ZIP_MAX_MEMBER = 25 * 1024 * 1024  # bytes one part may unpack to
+ZIP_MAX_TOTAL = 80 * 1024 * 1024   # bytes everything we read may unpack to
+ZIP_MAX_RATIO = 200                # unpacked / packed: real documents are far below this
+
+
+class _SafeZip(zipfile.ZipFile):
+    """A zip that refuses 'zip bombs': a small upload that unpacks to gigabytes."""
+    def __init__(self, data: bytes):
+        super().__init__(io.BytesIO(data))
+        infos = self.infolist()
+        if len(infos) > ZIP_MAX_FILES:
+            raise ValueError("That file has too many parts to read safely.")
+        self._budget = ZIP_MAX_TOTAL
+
+    def read(self, name, pwd=None):
+        info = self.getinfo(name)
+        if info.file_size > ZIP_MAX_MEMBER or info.file_size > max(info.compress_size, 1) * ZIP_MAX_RATIO \
+                or info.file_size > self._budget:
+            raise ValueError("That file unpacks to something far too large to read safely.")
+        with self.open(info) as f:              # read in pieces, never trusting the size the zip claims
+            out = f.read(info.file_size + 1)
+        if len(out) > info.file_size:
+            raise ValueError("That file looks damaged or unsafe.")
+        self._budget -= len(out)
+        return out
+
+
 def _office(data: bytes, pattern: str, para_tag: str) -> str:
     import html
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
+    with _SafeZip(data) as z:
         names = sorted(n for n in z.namelist() if re.fullmatch(pattern, n))
         return html.unescape("\n".join(_xml_text(z.read(n).decode("utf-8", "replace"), para_tag) for n in names))
 
 
 def _pptx(data: bytes) -> str:
     import html
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
+    with _SafeZip(data) as z:
         slides = sorted((n for n in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)),
                         key=lambda n: int(re.search(r"(\d+)", n.rsplit("/", 1)[-1]).group(1)))
         out = []
@@ -116,7 +144,7 @@ def _pptx(data: bytes) -> str:
 
 def _xlsx(data: bytes) -> str:
     import html
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
+    with _SafeZip(data) as z:
         shared = []
         if "xl/sharedStrings.xml" in z.namelist():
             xml = z.read("xl/sharedStrings.xml").decode("utf-8", "replace")

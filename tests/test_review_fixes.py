@@ -122,11 +122,21 @@ def test_a_late_no_undoes_a_silent_save():
     r = None
     for i, (n, t) in enumerate([("Ada", "let's go with jollof"), ("Bola", "fine by me 👍")]):
         r = say(eng, n, t, T0 + i * 60) or r
-    eng.delivered(KEY, r, ts=T0 + 120)
-    say(eng, "Ada", "morning", T0 + PENDING_HOURS * 3600 + 999)
-    assert store.decisions(KEY)[0].confirmed_by == "silence"
-    say(eng, "Chidi", "no", T0 + PENDING_HOURS * 3600 + 2000, reply_to_text=r.text, replies_to_bot=True)
+    eng.delivered(KEY, r, ["p1"], ts=T0 + 120)          # shown as one person's line: "needs someone's ✅"
+    store.set_decision_scan(KEY, target="chan")
+    swept = eng.sweep_decisions("discord", now_ts=T0 + 400)   # the sweep reads Bola's "fine by me"
+    assert store.decisions(KEY)[0].consensus and not store.decisions(KEY)[0].confirmed
+    again = swept[0]["reply"]                                  # shown again, now with the 6-hour notice
+    assert "6 hours" in again.text
+    eng.delivered(KEY, again, ["p2"], ts=T0 + 410)
+    assert not eng.sweep_decisions("discord", now_ts=T0 + 3600) and not store.decisions(KEY)[0].confirmed
+    notices = eng.sweep_decisions("discord", now_ts=T0 + 410 + PENDING_HOURS * 3600 + 5)
+    assert store.decisions(KEY)[0].confirm_kind == "silence" and "no objection" in notices[0]["reply"].text
+    say(eng, "Chidi", "no", T0 + PENDING_HOURS * 3600 + 2000, reply_to_id="p2", replies_to_bot=True)
     assert store.decisions(KEY) == []
+    # it's kept in the history, with who said no
+    hist = store.decision_history(KEY)
+    assert ("rejected_late", "Chidi") in [(h["kind"], h["actor_name"]) for h in hist]
 
 
 # ---------------------------------------------------------------- the scanner
@@ -159,9 +169,12 @@ def test_one_person_is_not_an_agreement_and_evidence_is_kept():
     store, eng = setup(p)
     chat(eng, [("Ada", "deadline friday lol"), ("Ada", "jollof?"), ("Bola", "yes jollof")])
     say(eng, "Chidi", "@KREUU what have we decided?", T0 + 100)
-    ds = store.decisions(KEY)
-    assert [d.text for d in ds] == ["Food is jollof"]
-    assert ds[0].decided_by == "Ada, Bola" and len(ds[0].evidence.split(",")) == 2
+    ds = {d.text: d for d in store.decisions(KEY)}
+    # one person's line is still proposed (Ryo's live test), but it can never be saved by silence
+    assert not ds["Deadline is Friday"].consensus and not ds["Deadline is Friday"].confirmed
+    food = ds["Food is jollof"]
+    assert food.consensus and food.decided_by == "Ada, Bola"
+    assert [(e["author"], e["role"]) for e in json.loads(food.evidence)] == [("Ada", "proposal"), ("Bola", "acceptance")]
 
 
 def test_numbers_nobody_typed_are_never_recorded_and_changed_amounts_are_new_decisions():

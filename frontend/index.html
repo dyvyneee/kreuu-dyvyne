@@ -25,9 +25,7 @@
 <meta name="twitter:description" content="Catches everyone up, remembers what your group decided, answers when you mention it. Free on Discord and Telegram.">
 <meta name="twitter:image" content="https://kreuu.org/og.png">
 <script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Organization", "name": "KREUU", "url": "https://kreuu.org", "logo": "https://kreuu.org/icon-512.png", "email": "hello@kreuu.org"}, {"@type": "SoftwareApplication", "name": "KREUU", "applicationCategory": "CommunicationApplication", "operatingSystem": "Discord, Telegram, Web", "url": "https://kreuu.org", "description": "KREUU is a free AI teammate for your Discord and Telegram group chats. Mention @KREUU to catch up on missed messages, save decisions, search 90 days of chat and get answers. Set up in 20 seconds.", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}]}</script>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/unbounded@5/index.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/fraunces@5/full.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist@5/index.css">
+<link rel="stylesheet" href="/vendor/fonts.css">
 <style>
 :root{
   --lime:#E2F7B5; --lime-2:#D3F096; --lime-3:#C5EA7C; --leaf:#B8F34A; --card:#F7FCEB; --white:#FFFFFF; --rule:#C6E28E;
@@ -586,6 +584,9 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 .s-go{width:100%;justify-content:center;padding:16px 24px;font-size:1.02rem}
 .s-err{color:#B42318;font-size:.9rem;min-height:1.2em;margin:-6px 0 10px}
 .s-fine{font-size:.8rem;color:#6B7462;text-align:center;margin:12px 0 0}
+.s-check{display:flex;gap:10px;align-items:flex-start;font-size:.88rem;line-height:1.45;margin:10px 0 0;cursor:pointer;text-align:left}
+.s-check input{width:18px;height:18px;margin:2px 0 0;flex:none;accent-color:currentColor}
+.dash-mail .s-check{margin:12px 0 4px}
 .s-done h2{margin-bottom:6px}
 .s-done p{color:#4A5140;margin:0 0 18px}
 .s-done .btn{width:100%;justify-content:center;margin-bottom:10px}
@@ -1563,6 +1564,8 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
           <label class="s-label" for="sEmail">Your email</label>
           <input class="input" id="sEmail" name="email" type="email" autocomplete="email" placeholder="you@example.com">
           <p class="s-signed" id="sSigned" hidden></p>
+          <label class="s-check"><input type="checkbox" id="sAdult" name="adult"><span>I’m 18 or older. KREUU accounts are for adults.</span></label>
+          <label class="s-check"><input type="checkbox" id="sMembers" name="members18"><span>Everyone in this group is 18 or older, and I’ll let them know KREUU is there and reads the chat.</span></label>
           <p class="s-err" id="sErr" role="alert"></p>
           <button class="btn btn-primary s-go" type="submit" id="sGo">Get my KREUU link</button>
           <p class="s-fine">We'll send a 6-digit code to confirm your email. We only email you about KREUU. <a href="#/privacy">Privacy</a></p>
@@ -1666,8 +1669,8 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
       <details><summary>How do I add KREUU to my group?</summary><p>On our homepage, pick Discord or Telegram, name your group, choose a personality and tap “Get my KREUU link”. The link opens your app and asks which group to add KREUU to. When KREUU joins, it announces that it’s a bot so everyone knows it’s there.</p></details>
       <details><summary>Can KREUU read all our messages?</summary><p>KREUU reads messages in the channels you allow, so its answers fit your conversation. It only replies the way your group chose, for example only when someone mentions it. Group admins can remove it at any time.</p></details>
       <details><summary>Could another group see our information?</summary><p>No. Each group’s history and memory are kept apart by the system and its database, not just by instructions to the AI. A request from one group never loads another group’s messages.</p></details>
-      <details><summary>What does KREUU remember?</summary><p>If memory is on, KREUU remembers up to 90 days of your group’s conversation, plus the decisions, action points and documents shared, so anyone can find them later. Group admins can ask it to forget, or switch memory off completely.</p></details>
-      <details><summary>Which AI powers KREUU?</summary><p>KREUU is built to work with several AI models, including Google’s Gemini and Anthropic’s Claude. The current version runs on Gemini. Later, KREUU may let different models draft and check answers before one reply reaches your group.</p></details>
+      <details><summary>What does KREUU remember?</summary><p>If memory is on, KREUU remembers up to 90 days of your group’s conversation, plus the decisions, action points and documents shared, so anyone can find them later. Anyone can type “@KREUU what do you have on me” or “@KREUU forget me”. Group admins can wipe its memory, or switch memory off completely.</p></details>
+      <details><summary>Which AI powers KREUU?</summary><p>KREUU is built to work with several AI models, including Google’s Gemini and Anthropic’s Claude. The current version mainly runs on Gemini, with Groq for fast replies. Later, KREUU may let different models draft and check answers before one reply reaches your group.</p></details>
       <details><summary>How is KREUU different from Meta AI, Poe or ChatGPT group chats?</summary><p>Those assistants live inside one company’s app, and ChatGPT and Microsoft Copilot have retired their consumer group chats. KREUU is set up once by your group and comes to the chat you already use, with your settings and your decisions travelling with it.</p></details>
       <details><summary>How much does KREUU cost?</summary><p>KREUU is free while we build it. To keep it free for everyone, each group has a daily limit of AI replies that resets at midnight. If we ever introduce paid plans, we’ll tell you well in advance.</p></details>
       <details><summary>Who builds KREUU?</summary><p>A team of students at Miva Open University in Nigeria, building for the Claude Builders Club. Meet them on our <a href="#/about">About page</a>.</p></details>
@@ -1734,36 +1737,55 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
 <!-- ================= PRIVACY ================= -->
 <div class="page" data-page="privacy">
   <div class="wrap legal">
-    <header class="page-head" style="padding-bottom:20px"><p class="kicker">Legal</p><h1 class="display">Privacy Policy</h1><p class="muted" style="margin-top:14px">Last updated 7 December 2026</p></header>
-    <p class="draft">We’re updating this page. Our Safety & Privacy lead is reviewing it, and the updated version will appear here soon. KREUU is still being developed.</p>
-    <h2>Who we are</h2><p>KREUU is built by a student team at Miva Open University, Nigeria. In this policy, “we” means the KREUU team. You can reach us at <a data-email href="#"></a>.</p>
+    <header class="page-head" style="padding-bottom:20px"><p class="kicker">Legal</p><h1 class="display">Privacy Policy</h1><p class="muted" style="margin-top:14px">Last updated 17 December 2026</p></header>
+    <h2>Who we are</h2><p>KREUU is an AI teammate for group chats, built by a student team at Miva Open University, Nigeria. In this policy, “we” means the KREUU team, which decides how your data is used (the data controller). Contact: <a data-email href="#"></a>.</p>
+    <h2>Who KREUU is for</h2><p>KREUU is only for adults. You must be <b>18 or older</b> to create a KREUU account, to set KREUU up for a group, and to be in a group that uses KREUU. Whoever sets KREUU up confirms that everyone in the group is 18 or older and knows KREUU is there; we keep a record of these confirmations. If you think someone under 18 has used KREUU, email us and we’ll delete their data. KREUU isn’t offered in the European Economic Area, the United Kingdom or Switzerland.</p>
     <h2>What we collect</h2>
-    <ul><li><b>Forms on this website:</b> your name, email and anything you choose to tell us when you join the waitlist, ask to partner with us or send a suggestion.</li>
-    <li><b>Setting up KREUU:</b> your name, email, chosen chat app, group name and the settings you pick for KREUU.</li>
-    <li><b>In groups where KREUU is added:</b> messages in the channels your group allows, so KREUU can understand the conversation and reply; and, if memory is on, the decisions and action points it keeps for that group.</li></ul>
-    <h2>How we use it</h2><p>To run KREUU for your group, to reply to you, to tell you about the launch if you asked us to, and to improve the product. We don’t sell your personal information.</p>
-    <h2>Who else processes it</h2><p>To write its replies, KREUU sends the relevant conversation to its AI provider (currently Google Gemini; KREUU can also use Anthropic’s Claude). Chat apps such as Discord and Telegram have their own privacy policies, which apply when you use them. We store your data with hosting providers that keep it secure on our behalf.</p>
-    <h2>Each group’s data stays in that group</h2><p>Messages and memory from one group are never used to answer another group. This separation is enforced by our system and database.</p>
-    <h2>How long we keep it</h2><p>Waitlist and contact details are kept until you ask us to delete them or the waitlist closes. Group chat that KREUU remembers is deleted automatically after 90 days; short summaries help it keep the gist. Anyone in the group can ask KREUU to forget everything at any time, and whoever set it up can clear its memory from “My groups”. If KREUU is removed from a group, everything it kept about that group is deleted automatically 30 days later, unless it’s added back before then.</p>
-    <h2>Your rights</h2><p>Under the Nigeria Data Protection Act 2023, you can ask to access, correct or delete your personal data, and withdraw your consent at any time. Email <a data-email href="#"></a> and we’ll respond as quickly as we can.</p>
-    <h2>Age</h2><p>KREUU isn’t meant for children. You must be at least 13, and old enough to use the chat app you add KREUU to.</p>
-    <h2>Changes</h2><p>If we change this policy, we’ll update the date above and, for important changes, tell people on our waitlist.</p>
+    <ul><li><b>Your account:</b> your email, the codes we send to confirm it (stored scrambled, and deleted once used), when you signed in, and your age confirmation.</li>
+    <li><b>Group setup:</b> the group’s name, chat app and the settings you choose, plus the confirmations you gave.</li>
+    <li><b>In groups where KREUU is added:</b> messages in the channels KREUU can see, with each sender’s display name and chat id; files and links people share; the decisions, to-dos and reminders the group saves; and short summaries of older chat. A private channel or private thread is kept separately from the rest of the server.</li>
+    <li><b>Website forms:</b> what you choose to send us (waitlist, partnerships, suggestions, the support chat).</li>
+    <li><b>Basic counts:</b> numbers like replies sent and how long they took, with no message content.</li></ul>
+    <p>We don’t use advertising trackers, session recording or analytics cookies. Fonts and scripts load from our own site.</p>
+    <h2>Why we use it, and our legal basis</h2>
+    <ul><li><b>To run KREUU for your group and your account</b> (answering, summaries, the decision record): to provide the service you asked for.</li>
+    <li><b>To keep KREUU safe</b> (spam limits, abuse prevention, security): our legitimate interest in a secure service.</li>
+    <li><b>To email you</b> sign-in codes and replies you asked for; launch news only if you joined the waitlist: your consent, which you can withdraw any time.</li></ul>
+    <p>We don’t sell personal data, and we don’t use it to train AI models.</p>
+    <h2>Who processes it for us</h2>
+    <ul><li><b>AI providers</b>, to write KREUU’s replies: Google (Gemini) and Groq, both in the United States. KREUU uses Google’s free Gemini plan. On that plan, Google may use what KREUU sends it to improve its products, and people at Google may read it. <b>Don’t share passwords, ID numbers, health details or anything else sensitive in a group that uses KREUU.</b></li>
+    <li><b>Railway</b> hosts KREUU and its database (United States). <b>Resend</b> sends our emails (United States).</li>
+    <li><b>Discord and Telegram</b> deliver messages to and from KREUU. Their own privacy policies apply when you use them.</li></ul>
+    <p>Because these providers are in the United States, your data is transferred outside Nigeria (and outside the UK or EU if you live there). We rely on the providers’ contractual data protection terms for these transfers.</p>
+    <h2>Each group stays separate</h2><p>Messages and memory from one group are never used to answer another group. Private channels and threads are separate from the rest of their server.</p>
+    <h2>How long we keep it</h2>
+    <ul><li>Group chat: 90 days, then only short summaries remain.</li>
+    <li>Decisions and to-dos: until the group removes them, clears KREUU’s memory, or removes KREUU.</li>
+    <li>If KREUU is removed from a group, everything about that group is deleted 30 days later, unless KREUU is added back first.</li>
+    <li>Sign-in codes: 10 minutes. Waitlist and contact details: until you ask us to delete them or the waitlist closes.</li></ul>
+    <h2>Your choices and rights</h2>
+    <ul><li>In any group, type <b>@KREUU what do you have on me</b> to see what KREUU keeps about you, and <b>@KREUU forget me</b> to delete your messages there.</li>
+    <li>A group admin can type <b>@KREUU forget everything</b> to wipe the group’s memory; whoever set KREUU up can also clear it from “My groups”, after a copy of the record is saved.</li>
+    <li>Under the Nigeria Data Protection Act 2023, and the GDPR if you’re in the UK or EU, you can ask to access, correct, delete or move your data, object to how we use it, and withdraw consent. Email <a data-email href="#"></a>; we reply within 30 days. You can also complain to the Nigeria Data Protection Commission or your local data protection authority.</li></ul>
+    <h2>Security</h2><p>Connections are encrypted, sign-in uses one-time email codes, and each group’s data is separated in our database. No system is perfect; if a breach affects you, we’ll tell you and the regulator as the law requires.</p>
+    <h2>Changes</h2><p>If we change this policy, we’ll update the date above and tell account holders about important changes by email.</p>
   </div>
 </div>
 
 <!-- ================= TERMS ================= -->
 <div class="page" data-page="terms">
   <div class="wrap legal">
-    <header class="page-head" style="padding-bottom:20px"><p class="kicker">Legal</p><h1 class="display">Terms of Use</h1><p class="muted" style="margin-top:14px">Last updated 7 December 2026</p></header>
-    <p class="draft">We’re updating this page. Our Safety & Privacy lead is reviewing it, and the updated version will appear here soon. KREUU is still being developed.</p>
-    <h2>Using KREUU</h2><p>By using this website or adding KREUU to a group, you agree to these terms. If you add KREUU to a group, you confirm you’re allowed to do so and that the group knows KREUU is there.</p>
-    <h2>A prototype</h2><p>KREUU is in active development. Features may change, pause or stop, and the service is provided as it is, without guarantees of availability.</p>
-    <h2>AI can be wrong</h2><p>KREUU’s answers, summaries and recorded decisions are generated by AI and can contain mistakes. Check anything important before you rely on it. Your group stays responsible for its decisions.</p>
-    <h2>Fair use</h2><p>Don’t use KREUU to break the law, harass people, send spam, share content you don’t have rights to, or try to access another group’s information or get around our safeguards.</p>
-    <h2>Your content</h2><p>What your group writes stays yours. You give us permission to process it only to run KREUU for your group, as described in our <a href="#/privacy">Privacy Policy</a>.</p>
+    <header class="page-head" style="padding-bottom:20px"><p class="kicker">Legal</p><h1 class="display">Terms of Use</h1><p class="muted" style="margin-top:14px">Last updated 17 December 2026</p></header>
+    <h2>Using KREUU</h2><p>By using this website or adding KREUU to a group, you agree to these terms and our <a href="#/privacy">Privacy Policy</a>.</p>
+    <h2>Age</h2><p>KREUU is only for adults. You must be 18 or older to create an account, set KREUU up for a group, or be in a group that uses it. If you add KREUU to a group, you confirm that you’re allowed to, that everyone in the group is 18 or older, and that the group knows KREUU is there and reads the chat.</p>
+    <h2>Where KREUU is available</h2><p>While KREUU runs on free AI plans, it isn’t offered to people in the European Economic Area, the United Kingdom or Switzerland. Please don’t use it or add it to a group there.</p>
+    <h2>In development</h2><p>KREUU is in active development. Features may change, pause or stop, and the service is provided as it is, without guarantees of availability.</p>
+    <h2>AI can be wrong</h2><p>KREUU’s answers, summaries and suggested decisions are written by AI and can contain mistakes. A decision is only in your group’s record once someone confirms it, or once two members agreed and nobody objected for 6 hours. Check anything important before you rely on it; your group stays responsible for its decisions.</p>
+    <h2>Fair use</h2><p>Don’t use KREUU to break the law, harass people, send spam, share content you don’t have rights to, try to reach another group’s information, or get around our safeguards or usage limits.</p>
+    <h2>Your content</h2><p>What your group writes stays yours. You let us process it only to run KREUU for your group, as described in our Privacy Policy. If you believe something shared through KREUU infringes your rights, email us and we’ll act on it promptly.</p>
     <h2>Other platforms</h2><p>When you use KREUU inside Discord, Telegram or another app, that app’s own terms also apply.</p>
-    <h2>Ending use</h2><p>You can remove KREUU from your group at any time. We may suspend access if these terms are broken.</p>
-    <h2>Responsibility</h2><p>To the extent the law allows, the KREUU team isn’t liable for losses that come from using the prototype.</p>
+    <h2>Ending use</h2><p>You can remove KREUU from a group, or ask us to delete your account, at any time. We may suspend access if these terms are broken.</p>
+    <h2>Responsibility</h2><p>To the extent the law allows, the KREUU team isn’t liable for losses that come from using KREUU while it’s in development. Nothing here limits rights you have under consumer law.</p>
     <h2>Governing law</h2><p>These terms are governed by the laws of the Federal Republic of Nigeria.</p>
     <h2>Contact</h2><p><a data-email href="#"></a></p>
   </div>
@@ -1780,6 +1802,7 @@ sup a{text-decoration:none;font-family:var(--sans);font-size:.72em;font-weight:6
       <form class="dash-mail" id="dashMail" novalidate>
         <h2>Sign in to see your groups</h2>
         <p id="dashMailLede">Enter the email you used when you set KREUU up. We'll send you a 6-digit code.</p>
+        <label class="s-check" id="dashAdultRow"><input type="checkbox" id="dashAdult"><span>I’m 18 or older.</span></label>
         <div class="dash-mail-row" id="dashEmailRow"><label class="sr" for="dashEmail">Your email</label>
           <input class="input" id="dashEmail" type="email" autocomplete="email" placeholder="you@example.com" required>
           <button class="btn btn-primary" type="submit">Send my code</button></div>
@@ -1946,7 +1969,7 @@ window.KREUU_CONFIG = {
   CONTACT_EMAIL: 'hello@kreuu.org'
 };
 </script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="/vendor/three-0.160.0.min.js"></script>
 <script>
 (function(){
 'use strict';
@@ -2245,12 +2268,15 @@ function opts(name, kind, items, sel, cols){
 const STEPS = {
   1: () => '<p class="kicker">Welcome</p><h1 class="display">Let’s bring KREUU to your group.</h1><p class="lede">Five quick steps. At the end you’ll get a private link that opens KREUU inside your chat app.</p>'+(LIVE?'<div class="note">Your details are saved so we can set up KREUU for your group. We only email you about KREUU.</div>':'<div class="note">This is a demo. Nothing you type here is stored or sent anywhere.</div>')+''
     + '<div class="field"><label for="fName">Your name</label><input class="input" id="fName" maxlength="40" autocomplete="given-name" value="'+esc(S.name)+'" aria-describedby="fNameErr"><div class="error" id="fNameErr" aria-live="polite"></div></div>'
-    + '<div class="field"><label for="fEmail">Email</label><input class="input" id="fEmail" type="email" autocomplete="email" value="'+esc(S.email)+'" placeholder="you@example.com" aria-describedby="fEmailErr"><div class="error" id="fEmailErr" aria-live="polite"></div></div>',
+    + '<div class="field"><label for="fEmail">Email</label><input class="input" id="fEmail" type="email" autocomplete="email" value="'+esc(S.email)+'" placeholder="you@example.com" aria-describedby="fEmailErr"><div class="error" id="fEmailErr" aria-live="polite"></div></div>'
+    + '<label class="s-check"><input type="checkbox" id="fAdult"'+(S.adult?' checked':'')+'><span>I’m 18 or older. KREUU accounts are for adults.</span></label><div class="error" id="fAdultErr" aria-live="polite"></div>',
   2: () => '<h1 class="display">Where does your group talk?</h1><p class="lede">KREUU comes to your chat, not the other way round. Discord is live today; the team is bringing KREUU to more apps.</p>'
     + '<fieldset style="border:0;margin:0;padding:0"><legend class="sr">Chat app</legend><div class="options">' + OPT.apps.map(([id,t,s,c,ok]) => '<label class="opt radio'+(ok?'':' off')+'"><input type="radio" name="app" value="'+id+'"'+(S.app===id?' checked':'')+(ok?'':' disabled')+'><span class="tick">'+check()+'</span><span><span class="t">'+t+'</span><span class="status '+c+'">'+s+'</span></span></label>').join('') + '</div></fieldset><div class="error" id="stepErr" aria-live="polite"></div>',
   3: () => '<h1 class="display">Tell us about your group.</h1><p class="lede">KREUU uses this to introduce itself properly.</p>'
     + '<div class="field"><label for="fGroup">Group name</label><input class="input" id="fGroup" maxlength="40" value="'+esc(S.group)+'" placeholder="e.g. Final year crew" aria-describedby="fGroupErr"><div class="error" id="fGroupErr" aria-live="polite"></div></div>'
-    + '<p class="ob-sub" id="typeLab">What kind of group is it?</p>' + opts('type','radio',OPT.types,S.type) + '<div class="error" id="stepErr" aria-live="polite"></div>',
+    + '<p class="ob-sub" id="typeLab">What kind of group is it?</p>' + opts('type','radio',OPT.types,S.type)
+    + '<label class="s-check"><input type="checkbox" id="fMembers"'+(S.members18?' checked':'')+'><span>Everyone in this group is 18 or older, and I’ll let them know KREUU is there and reads the chat.</span></label>'
+    + '<div class="error" id="stepErr" aria-live="polite"></div>',
   4: () => '<h1 class="display">Shape your KREUU.</h1><p class="lede">Every group is different. Choose how KREUU should sound, when it should speak and what it should help with.</p>'
     + '<p class="ob-sub">Personality</p>' + opts('persona','radio',OPT.personas,S.persona,3)
     + '<p class="ob-sub">When should it speak?</p>' + opts('speak','radio',OPT.speak,S.speak)
@@ -2269,16 +2295,19 @@ function validate(n){
   if (n===1){ const nm=$('#fName'), em=$('#fEmail'); S.name=nm.value.trim(); S.email=em.value.trim();
     const a = err('fNameErr', S.name.length<2?'Enter your name (at least 2 characters).':'', nm);
     const b = err('fEmailErr', !S.email?'Enter your email address.':!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(S.email)?'Enter an email address like name@example.com.':'', a?em:null);
-    return a && b; }
+    S.adult = $('#fAdult').checked;
+    const c = err('fAdultErr', S.adult?'':'KREUU accounts are for people aged 18 or over. Tick the box to confirm.', a&&b?$('#fAdult'):null);
+    return a && b && c; }
   if (n===2){ const v=($('input[name=app]:checked')||{}).value; S.app=v||''; return err('stepErr', v?'':'Choose Discord or Telegram to continue. More apps are coming soon.'); }
   if (n===3){ const g=$('#fGroup'); S.group=g.value.trim(); S.type=($('input[name=type]:checked')||{}).value||'';
     const a = err('fGroupErr', S.group.length<2?'Enter your group’s name (at least 2 characters).':'', g);
-    return a && err('stepErr', S.type?'':'Choose the kind of group.'); }
+    S.members18 = $('#fMembers').checked;
+    return a && err('stepErr', !S.type?'Choose the kind of group.':!S.members18?'Everyone in the group needs to be 18 or older and to know KREUU is there. Tick the box to confirm.':''); }
   if (n===4){ S.persona=($('input[name=persona]:checked')||{}).value||''; S.speak=($('input[name=speak]:checked')||{}).value||''; S.helps=$$('input[name=helps]:checked').map(i=>i.value); S.memory=$('#fMemory').checked;
     return err('stepErr', !S.persona?'Choose a personality for KREUU.':!S.speak?'Choose when KREUU should speak.':!S.helps.length?'Choose at least one thing KREUU should help with.':''); }
   return true;
 }
-function firstIncomplete(){ return !(S.name&&S.email)?1:!S.app?2:!(S.group&&S.type)?3:!(S.persona&&S.speak&&S.helps.length)?4:6; }
+function firstIncomplete(){ return !(S.name&&S.email&&S.adult)?1:!S.app?2:!(S.group&&S.type&&S.members18)?3:!(S.persona&&S.speak&&S.helps.length)?4:6; }
 function renderStep(n){
   n = Math.max(1, Math.min(6, n)); const fi = firstIncomplete(); if (n > fi) n = fi;
   const nav = n===6 ? '<div class="ob-nav"><button type="button" class="btn btn-ghost" data-goto="5">Back</button><a class="btn btn-primary" href="#/demo" id="openApp">Open in Discord</a></div>'
@@ -2289,7 +2318,7 @@ function renderStep(n){
   $('#obCount').textContent = 'Step '+n+' of 6'; $('#obBar').style.width = (n/6*100)+'%'; $('.ob-bar').setAttribute('aria-valuenow', n);
   $('#obForm').addEventListener('submit', async e => { e.preventDefault(); if (!validate(n)) return; save();
     if (n===5){ const b=$('#obForm button[type=submit]'); b.disabled=true; b.textContent='Creating your link…';
-      try { const res = await api('/api/v1/setups', {name:S.name,email:S.email,app:S.app,group_name:S.group,group_type:S.type,persona:S.persona,speak:S.speak,helps:S.helps,memory:S.memory});
+      try { const res = await api('/api/v1/setups', {name:S.name,email:S.email,app:S.app,group_name:S.group,group_type:S.type,persona:S.persona,speak:S.speak,helps:S.helps,memory:S.memory,adult:!!S.adult,members_18:!!S.members18});
         S.link = res.link || ''; S.setupId = res.setup_id || ''; if (res.manage_key) rememberKey(res.manage_key); save(); }
       catch(err){ toast(esc(err.message)); b.disabled=false; b.textContent='Create my link'; return; } }
     location.hash = '#/get-started?step='+(n+1); });
@@ -2577,7 +2606,7 @@ async function authApi(path, body){
   if (!res.ok){ const e = new Error(data.error || 'Something went wrong on our side. Please try again.'); e.status = res.status; e.data = data; throw e; }
   return data;
 }
-const sendCode = email => authApi('/api/v1/account/code', {email});
+const sendCode = email => authApi('/api/v1/account/code', {email, adult:true});   // only called after the 18+ box is ticked
 async function verifyCode(email, code){ const d = await authApi('/api/v1/account/verify', {email, code}); if (d.token) session.set(d); return d; }
 function getKeys(){ try { const v = JSON.parse(localStorage.getItem(KEYS_SLOT) || '[]'); return Array.isArray(v) ? v.filter(k => typeof k === 'string') : []; } catch(e){ return []; } }
 function setKeys(list){ try { localStorage.setItem(KEYS_SLOT, JSON.stringify([...new Set(list)].slice(0, 20))); } catch(e){} }
@@ -2669,8 +2698,12 @@ function dashCard(g){
     catch(ex){ msg.textContent = ex.message; } finally { b.disabled = false; }
   });
   const fg = $('.dash-forget', el); if (fg) fg.onclick = async () => {
-    if (!confirm('Clear everything KREUU remembers about this group? This can’t be undone.')) return;
-    try { await call('/forget', {}); toast('KREUU’s memory of this group was cleared.'); openDashboard(); } catch(ex){ toast(esc(ex.message)); } };
+    const typed = prompt('This deletes everything KREUU remembers about this group: chat, files, decisions and tasks. It can’t be undone.\n\nYou’ll get a copy of the decision record first. Type CLEAR to confirm.');
+    if (!typed || typed.trim().toUpperCase() !== 'CLEAR') return;
+    try { const d = await call('/forget', {confirm:'CLEAR'});
+      if (d.record){ const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([d.record], {type:'text/markdown'}));
+        a.download = 'kreuu-record-before-clearing.md'; document.body.append(a); a.click(); a.remove(); }
+      toast('KREUU’s memory of this group was cleared. A copy of the record was downloaded.'); openDashboard(); } catch(ex){ toast(esc(ex.message)); } };
   const pr = $('.dash-prog', el);
   if (pr){
     const box = $('.dash-prog-body', pr);
@@ -2740,6 +2773,7 @@ function dashCard(g){
       return; }
     email = $('#dashEmail').value.trim();
     if (!EMAIL_RE.test(email)){ m.textContent = 'Enter a valid email address.'; return; }
+    if (!$('#dashAdult').checked){ m.textContent = 'KREUU accounts are for people aged 18 or over. Tick the box to confirm.'; $('#dashAdult').focus(); return; }
     const b = $('#dashEmailRow button'); b.disabled = true; m.textContent = 'Sending…';
     try { const d = await sendCode(email); if (d.demo){ m.textContent = 'This works on the live KREUU site.'; return; } m.textContent = ''; step('code'); }
     catch(ex){ m.textContent = ex.message; } finally { b.disabled = false; } }); })();
@@ -2761,9 +2795,10 @@ function dashCard(g){
       $('#sNotMe').onclick = async () => { try { await authApi('/api/v1/account/signout'); } catch(e){} session.clear(); $('#sEmail').value=''; showSigned(); $('#sEmail').focus(); }; }
     else el.hidden = true; }
   showSigned(); addEventListener('hashchange', showSigned);
-  const read = () => ({app: form.sApp.value, group: $('#sGroup').value.trim(), email: $('#sEmail').value.trim().toLowerCase(), persona: form.sPersona.value});
+  const read = () => ({app: form.sApp.value, group: $('#sGroup').value.trim(), email: $('#sEmail').value.trim().toLowerCase(), persona: form.sPersona.value,
+    adult: $('#sAdult').checked, members18: $('#sMembers').checked});
   async function create(v){
-    const d = await authApi('/api/v1/setups', {email:v.email, app:v.app, group_name:v.group, persona:v.persona, speak:'smart', memory:true, source:'simple-home'});
+    const d = await authApi('/api/v1/setups', {email:v.email, app:v.app, group_name:v.group, persona:v.persona, speak:'smart', memory:true, source:'simple-home', adult:v.adult, members_18:v.members18});
     if (d.manage_key) rememberKey(d.manage_key);
     return d;
   }
@@ -2796,6 +2831,8 @@ function dashCard(g){
     const v = read();
     if (!v.group){ err.textContent = 'Give your group a name.'; $('#sGroup').focus(); return; }
     if (!EMAIL_RE.test(v.email)){ err.textContent = 'Enter a valid email address.'; $('#sEmail').focus(); return; }
+    if (!v.adult){ err.textContent = 'KREUU accounts are for people aged 18 or over. Tick the box to confirm.'; $('#sAdult').focus(); return; }
+    if (!v.members18){ err.textContent = 'Everyone in the group needs to be 18 or older and to know KREUU is there. Tick the box to confirm.'; $('#sMembers').focus(); return; }
     go.disabled = true; go.textContent = 'One moment…';
     try {
       const s = session.get();

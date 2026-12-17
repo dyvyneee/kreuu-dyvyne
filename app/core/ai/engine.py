@@ -38,7 +38,7 @@ from .actions import classify, mentions_kreuu, strip_mention
 from .memory import LongMemory, _stamp, _zone, now_line, parse_range
 from .personas import Persona
 from .providers import LLMProvider, MockProvider, ProviderError
-from .types import Action, ActionItem, Decision, GroupSettings, Message, Reply
+from .types import Action, ActionItem, Decision, GroupSettings, Message, Reply, norm_key
 
 log = logging.getLogger("kreuu.engine")
 _POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="kreuu")
@@ -47,8 +47,9 @@ FALLBACK = ("I couldn't reach my AI model just now, so I can't answer properly. 
             "Please try again in a minute.")
 
 DECISION_HINT = re.compile(
-    r"\b(we('ve| have)? (decided|agreed)|let'?s go with|final answer|it'?s settled|that'?s settled"
-    r"|we('ll| will) go with|agreed[.!]?$|deal[.!]?$)", re.I)
+    r"^\s*(?:@\w+[,:]?\s*)?decision\s*:|\b(we('ve| have)? (decided|agreed)|let'?s go with|final answer|"
+    r"it'?s settled|that'?s settled|we('ll| will) go with|i agree|agreed|confirmed|deal[.!]?$|change of plan|"
+    r"instead\b|moving it to|move (it|the \w+) to)", re.I)
 # Agreement in a normal group chat rarely says "we've decided". These are the everyday signs that
 # something may have just been settled; they only trigger a check, the AI decides what (if anything) was agreed.
 AGREE = re.compile(
@@ -57,11 +58,12 @@ AGREE = re.compile(
     r"final(ly|ise|ize)?|lock(ed)? (it )?in|no wahala|oya)\b|👍|✅|💯|👌|🤝", re.I)
 PROPOSAL_HEAD = "📝 Sounds like the group agreed on"
 # Only a clear answer counts. "yes, but let's wait" is not a yes; "no worries" is not a no.
-_NUMS = r"(?:\s+(?:all|both|\d{1,2}(?:\s*(?:,|and|&)\s*\d{1,2})*))?"
+_NUMS = r"(?:\s+(?P<sel>all|both|\d{1,2}(?:\s*(?:,|and|&)\s*\d{1,2})*))?"
 YES_ONLY = re.compile(r"^(?:✅|👍|yes|yeah|yep|yup|yes please|correct|confirm(?:ed)?|save(?: it| them| all| both)?|"
                       r"that'?s right|all good|agreed)" + _NUMS + r"\s*[.!]*$", re.I)
 NO_ONLY = re.compile(r"^(?:❌|👎|no(?! (?:problem|worries|wahala|stress|way|cap|be|need)\b)|nope|nah|wrong|that'?s wrong|"
                      r"not (?:true|right|correct)|drop)" + _NUMS + r"(?:\s*[.!,;:-]+.{0,120}|\s*)$", re.I)
+CONFIRM_WIPE = re.compile(r"^confirm wipe[.!]?$", re.I)
 SCAN_BATCH = 200           # messages per decision check (a long backlog is read in several batches)
 DAILY_SCANS = 60           # decision checks per group per day, separate from the group's reply allowance
 PENDING_HOURS = 6          # unanswered proposals are saved after this long (nobody objected)
@@ -118,6 +120,7 @@ class KreuuEngine:
         self._locks_lock = threading.Lock()
         self._budget_lock = threading.Lock()
         self._wipes: dict[str, tuple[str, int]] = {}       # group -> (admin who asked, when): wipe awaiting confirm
+        self._pending_wipes: dict[str, str] = {}          # group -> admin: wipe runs once the record copy is posted
         self._last_removed: dict[str, str] = {}           # group -> decision id, for "@KREUU undo"
         # Tests and the offline demo run housekeeping in line so results are predictable.
         self.inline_housekeeping = isinstance(provider, MockProvider) or getattr(provider, "name", "") == "broken"
@@ -147,8 +150,7 @@ class KreuuEngine:
         if settings.memory_enabled:
             if msg.reply_target:
                 self.store.set_decision_scan(msg.group_key, target=msg.reply_target)
-            answer = self._answer_proposal(msg)       # read an objection BEFORE anything is saved by silence
-            self.store.confirm_decisions(msg.group_key, older_than=msg.ts - PENDING_HOURS * 3600)
+            answer = self._answer_proposal(msg)       # saving by silence happens only in the background sweep
             if answer:
                 self._remember_reply(msg, answer)
                 return answer
@@ -262,8 +264,7 @@ class KreuuEngine:
         if settings.memory_enabled and self._scan_due(msg):
             new, _ = self._scan_decisions(msg, settings)
             if new:
-                reply = self._propose(msg, new, persona, announce=settings.suggest_decisions
-                                      or settings.reply_mode != "mention" or persona.auto_logs_decisions)
+                reply = self._propose(msg, new, persona, announce=self._may_ask(settings, persona))
                 if reply:
                     reply.unprompted = True
                     self._remember_reply(msg, reply)
@@ -404,7 +405,8 @@ class KreuuEngine:
         scan = _POOL.submit(self._scan_decisions, msg, s) if s.memory_enabled and not self.inline_housekeeping else None
         try:
             text = self.memory.recap(msg.group_key, start, end, who, s.timezone,
-                                     words=140 if count < 200 else 240)
+                                     words=140 if count < 200 else 240,
+                                     record=self._record_lines(self.store.decisions(msg.group_key)))
         except ProviderError:
             return Reply(FALLBACK, action, persona=persona.key)
         if not text:
@@ -423,14 +425,17 @@ class KreuuEngine:
             log.exception("catch-up decision check failed")
             self.store.bump("scan_failed")
             new, ok = [], False
-        in_range = [d for d in self.store.decisions(msg.group_key) if start <= d.ts <= msg.ts]
+        record = self.store.decisions(msg.group_key)
+        # The record is the only source of truth: the summary may not call anything confirmed that isn't.
+        reply.text = soften_unrecorded(reply.text, [d for d in record if d.confirmed])
+        in_range = [d for d in record if start <= (d.agreed_ts or d.ts) <= end]
         if in_range:
             reply.text += "\n\n**Decisions in this period** (from the group's record)\n" + "\n".join(
-                f"• {d.text}" + ("" if d.confirmed else " ⏳ waiting for ✅") for d in in_range)
+                f"• {d.text}" + ("" if d.confirmed else " ⏳ proposed, waiting for ✅") for d in in_range)
         if not ok:
             reply.text += ("\n\n⚠️ I couldn't finish checking this stretch for new decisions, so the record may be "
                            "missing some. Ask me again in a minute.")
-        if new:
+        if any(not d.confirmed for d in record):
             self._attach_proposal(msg, reply, new, short=True)
         return reply
 
@@ -676,6 +681,9 @@ class KreuuEngine:
 
     def _connect(self, msg: Message, action: Action, persona: Persona) -> Reply:
         code = re.search(r"[a-f0-9]{8,16}", strip_mention(msg.text).lower())
+        if not msg.is_direct and not msg.is_admin:
+            return Reply("Only a server or group admin can link this group to a KREUU setup.", action,
+                         persona=persona.key)
         if not self.on_connect or not code:
             return Reply("I couldn't find a setup code. Get one at kreuu.org → Get started.", action,
                          persona=persona.key)
@@ -702,22 +710,29 @@ class KreuuEngine:
         settings = self.store.get_settings(msg.group_key)
         new, ok = self._scan_decisions(msg, settings) if settings.memory_enabled else ([], True)
         ds = self.store.decisions(msg.group_key)
+        confirmed = [d for d in ds if d.confirmed]
+        note = "" if ok else ("\n\n(I couldn't finish checking the latest messages for new decisions, so the record "
+                              "may be missing something. Ask again in a minute.)")
         if not ds:
-            note = "" if ok else " (I couldn't finish checking the latest messages just now, so ask me again in a minute.)"
-            return Reply("I don't see anything the group has agreed on yet. When you settle something, I'll "
-                         f"suggest it for the record, or you can say “@{self.bot_name} log that”." + note,
+            return Reply("Nothing is in the group's decision record yet. When you settle something, I'll "
+                         f"suggest it for the record, or say “@{self.bot_name} decision: …”." + note,
                          action, persona=persona.key)
         topic = re.search(r"\b(?:about|on|for|regarding)\s+(.{3,})$", strip_mention(msg.text).rstrip(" ?.!"), re.I)
         if topic and len(ds) > 1 and not self._over_limit(msg, settings, 1):
             reply = self._generate(msg, Action.CHAT, persona, extra=(
                 f"<decision_record>\n{_fence(self._record_lines(ds))}\n</decision_record>\nAnswer the question "
-                "from the group's decision record above. Quote what was decided exactly as recorded, say if an item "
-                "is still waiting for the group's ✅, and if the record doesn't cover the topic, say so plainly."))
+                "ONLY from the group's decision record above. Quote what was decided exactly as recorded. An item "
+                "marked ‘waiting for ✅’ is NOT decided: call it proposed. If the record doesn't cover the topic, "
+                "say so plainly. Never call anything decided, agreed or confirmed that isn't confirmed in the record."))
+            reply.text = soften_unrecorded(reply.text, confirmed)
+        elif not confirmed:
+            reply = Reply("Nothing is confirmed in the group's record yet. Proposed, waiting for the group's ✅:\n"
+                          + self._record_lines(ds, who=True), action, persona=persona.key)
         else:
-            reply = Reply("Decisions for this group:\n" + self._record_lines(ds, who=True), action, persona=persona.key)
-        if not ok:
-            reply.text += "\n\n(I couldn't finish checking the latest messages for new decisions. Ask again in a minute.)"
-        if new:
+            reply = Reply("The group's decision record:\n" + self._record_lines(ds, who=True), action,
+                          persona=persona.key)
+        reply.text += note
+        if any(not d.confirmed for d in ds) and self._may_ask(settings, persona, called=True):
             self._attach_proposal(msg, reply, new, short=True)
         return reply
 
@@ -726,7 +741,9 @@ class KreuuEngine:
         current = {d.id: i for i, d in enumerate(ds, 1)}
         out = []
         for i, d in enumerate(ds, 1):
-            line = f"{i}. {d.text}" + (f" ({d.decided_by})" if who and d.decided_by else "")
+            line = f"{i}. {d.text}"
+            if who and d.confirmed and d.confirmed_by:
+                line += f" (confirmed by {d.confirmed_by})" if d.confirm_kind != "silence" else " (nobody objected)"
             if not d.confirmed:
                 line += " ⏳ waiting for ✅"
                 if d.replaces_id in current:
@@ -735,15 +752,17 @@ class KreuuEngine:
         return "\n".join(out)
 
     # ============================================================ the decision record
-    # Lifecycle: spotted in chat -> proposed (pending, the old version still in force) -> shown to the group ->
-    # confirmed by a person, or by 6 hours of silence after it was shown -> in force. Rejected proposals are
-    # deleted and leave the record exactly as it was. Every change keeps who and which messages.
+    # Lifecycle (all of it in the database, with a history row for every step):
+    #   noticed in chat -> proposed (pending; anything it would replace stays in force) -> shown to the group
+    #   -> confirmed by a person (✅, "yes", or a reply to that exact proposal message)
+    #      or, ONLY when two different people agreed in the chat, by 6 hours of silence after it was shown
+    #   -> in force. A "no" rejects it (kept in history). One person's statement always needs someone's ✅.
     def _scan_due(self, msg: Message) -> bool:
         """Is it worth asking the AI whether something was just agreed? (cheap checks, no AI call)"""
-        last = self.store.decision_scan(msg.group_key)["last_ts"]
-        if msg.ts - last < 45:
+        scan = self.store.decision_scan(msg.group_key)
+        if msg.ts - scan["last_ts"] < 45 and not DECISION_HINT.search(msg.text):
             return False   # the background sweep picks up whatever this cooldown skips
-        fresh = self.store.messages_between(msg.group_key, last + 1, msg.ts, limit=200, include_bot=False)
+        fresh = self.store.messages_after(msg.group_key, scan["last_ts"], scan["last_seq"], msg.ts, limit=SCAN_EVERY)
         if DECISION_HINT.search(msg.text):
             return len(fresh) >= 1
         if AGREE.search(msg.text):
@@ -755,58 +774,59 @@ class KreuuEngine:
             return self._scan_locks.setdefault(key, threading.Lock())
 
     def _scan_decisions(self, msg: Message, settings: GroupSettings) -> tuple[list[Decision], bool]:
-        """Read the chat since the last check and add newly agreed decisions as proposals.
-        Returns (new proposals, ok). ok=False means the check didn't complete (AI error, bad answer, or the
-        daily scan allowance is used up): the checkpoint stays put, so those messages are read again later."""
+        """Read the chat since the (ts, seq) checkpoint and add newly agreed decisions as proposals.
+        Returns (new proposals, ok). ok=False whenever the check did not cover every message (AI error, bad
+        answer, allowance used up, or a backlog still left): the checkpoint only moves past what was read."""
         key = msg.group_key
         new: list[Decision] = []
-        with self._scan_lock(key):          # one scan per group at a time: no duplicates from overlapping scans
+        with self._scan_lock(key):          # one scan per group per process; the database blocks duplicates too
             for _ in range(3):              # a long backlog is read in batches, oldest first
-                last = self.store.decision_scan(key)["last_ts"] or msg.ts - 7 * 86400
-                fresh = self.store.messages_between(key, last + 1, msg.ts, limit=5000, include_bot=False)
+                scan = self.store.decision_scan(key)
+                after_ts = scan["last_ts"] or msg.ts - 7 * 86400
+                fresh = self.store.messages_after(key, after_ts, scan["last_seq"], msg.ts, limit=SCAN_BATCH + 1)
                 if not fresh:
                     return new, True
                 if self._scan_allowance_used(msg, settings):
                     self.store.bump("scan_skipped")
                     return new, False
                 batch = fresh[:SCAN_BATCH]
-                upto = batch[-1].ts
-                found = self._extract_decisions(key, settings, batch[0].ts, upto)
+                found = self._extract_decisions(key, settings, [m for m, _ in batch])
                 if found is None:
                     return new, False
-                new += self._add_proposals(key, found, msg.ts)
-                self.store.set_decision_scan(key, last_ts=upto)   # only after a clean, complete result
+                new += self._add_proposals(key, found)
+                last_msg, last_seq = batch[-1]
+                self.store.set_decision_scan(key, last_ts=last_msg.ts, last_seq=last_seq)   # only after success
                 self.store.bump("scan_ok")
                 if len(fresh) <= SCAN_BATCH:
                     return new, True
-            return new, True
+            return new, False             # more backlog than three batches: say so, the sweep continues it
 
     def _scan_allowance_used(self, msg: Message, settings: GroupSettings) -> bool:
-        """Decision checks have their own daily allowance, so they never eat the group's 80 replies."""
-        day = self._day(msg, settings)
-        with self._budget_lock:
-            used, _ = self.store.usage(msg.group_key + "|scans", day)
-            if used >= DAILY_SCANS:
-                return True
-            self.store.add_usage(msg.group_key + "|scans", day, 1)
-        return False
+        """Decision checks have their own daily allowance, so they never eat the group's replies.
+        The check-and-count is one atomic database step, so two workers can't both take the last one."""
+        return not self.store.take_usage(msg.group_key + "|scans", self._day(msg, settings), DAILY_SCANS)
 
-    def _extract_decisions(self, key: str, settings: GroupSettings, start: int, upto: int) -> list[dict] | None:
-        chat = [m for m in self.store.messages_between(key, start - 1800, upto, limit=5000)
-                if not (m.is_bot and m.text.startswith((PROPOSAL_HEAD, "📝 Noted", "Saved to the group")))]
-        chat = chat[-(SCAN_BATCH + 60):]
+    def _extract_decisions(self, key: str, settings: GroupSettings, batch: list[Message],
+                           retry_note: str = "") -> list[dict] | None:
+        if not batch:
+            return []
+        start = batch[0].ts
+        before = [m for m in self.store.messages_between(key, start - 1800, start - 1, limit=60)][-40:]
+        chat = [m for m in before + batch
+                if not (m.is_bot and m.text.startswith((PROPOSAL_HEAD, "📝 Noted", "Saved to the group",
+                                                        "Got it, that's not in the record")))]
         numbered: dict[int, Message] = {}        # line number -> message, for the evidence check
         lines = []
         for n, m in enumerate(chat, 1):
             numbered[n] = m
             lines.append(f"#{n} [{_stamp(m.ts, settings.timezone)}] {m.author_name}: {_fence(m.text[:1500])}")
         existing = self.store.decisions(key)
-        record = "\n".join(f"{i}. {d.text}" + ("" if d.confirmed else " (proposed, not yet confirmed)")
+        record = "\n".join(f"{i}. {d.text}" + ("" if d.confirmed else " (proposed, waiting for the group's ✅)")
                            for i, d in enumerate(existing, 1)) or "(empty)"
         try:
-            raw = self._complete(prompts.EXTRACT_DECISIONS,
+            raw = self._complete(prompts.EXTRACT_DECISIONS + retry_note,
                                  f"<record>\n{_fence(record)}\n</record>\n<chat>\n" + "\n".join(lines) + "\n</chat>",
-                                 900, quick=True)
+                                 1400, quick=True)
         except ProviderError as exc:
             log.warning("decision scan failed: %s", exc)
             self.store.bump("scan_failed")
@@ -820,58 +840,101 @@ class KreuuEngine:
             log.warning("decision scan: unreadable answer, will retry these messages")
             self.store.bump("scan_malformed")
             return None
-        source = " ".join(x.text for x in chat)
-        out = []
-        for f in data["decisions"][:15]:
+        out, bad_numbers = [], []
+        for f in data["decisions"][:40]:
             if not isinstance(f, dict):
                 continue
             text = str(f.get("decision") or "").strip()[:400]
-            try:
-                ev = [numbered[int(n)] for n in (f.get("evidence") or []) if int(n) in numbered]
-            except (TypeError, ValueError):
-                ev = []
-            ev = [e for e in ev if not e.is_bot]
-            people = list(dict.fromkeys(e.author_name for e in ev))
-            if not text or not ev:
+
+            def pick(field_name: str) -> list[Message]:
+                try:
+                    return [numbered[int(n)] for n in (f.get(field_name) or []) if int(n) in numbered
+                            and not numbered[int(n)].is_bot]
+                except (TypeError, ValueError):
+                    return []
+            proposal, acceptance = pick("proposal"), pick("acceptance")
+            if not proposal:                           # an older-style answer: [proposal, acceptance, ...]
+                ev_lines = pick("evidence")
+                first = (ev_lines[0].author_id or ev_lines[0].author_name) if ev_lines else ""
+                proposal = [e for e in ev_lines if (e.author_id or e.author_name) == first]
+                acceptance = [e for e in ev_lines if (e.author_id or e.author_name) != first]
+            if not text or not proposal:
                 self.store.bump("candidate_no_evidence")
                 continue
-            if len(people) < 2 and not any(DECISION_HINT.search(e.text) for e in ev):
-                self.store.bump("candidate_one_person")    # nobody else accepted it
-                continue
-            if not _numbers_from(text, source):
-                self.store.bump("candidate_bad_number")    # a number, amount or currency nobody typed
-                log.info("dropped a decision with a number not in the chat: %s", text[:80])
+            proposers = {e.author_id or e.author_name for e in proposal}
+            # an acceptance only counts if a DIFFERENT person said it and it actually reads as agreement
+            acceptance = [e for e in acceptance if (e.author_id or e.author_name) not in proposers
+                          and (AGREE.search(e.text) or YES_ONLY.match(strip_mention(e.text).strip()))]
+            evidence_text = " ".join(e.text for e in proposal + acceptance)
+            if not _numbers_from(text, evidence_text):
+                bad_numbers.append(text)
+                self.store.bump("candidate_bad_number")    # a number, amount or currency nobody typed there
+                log.info("decision with a number not in its evidence: %s", text[:80])
                 continue
             try:
                 n = int(f.get("replaces") or 0)
             except (TypeError, ValueError):
                 n = 0
-            out.append({"text": text, "people": people, "evidence": [e.message_id for e in ev],
-                        "replaces": existing[n - 1] if 1 <= n <= len(existing) and existing[n - 1].confirmed else None})
+            ev = ([{"id": e.message_id, "author_id": e.author_id, "author": e.author_name, "role": "proposal"}
+                   for e in proposal] +
+                  [{"id": e.message_id, "author_id": e.author_id, "author": e.author_name, "role": "acceptance"}
+                   for e in acceptance])
+            out.append({"text": text, "evidence": ev, "consensus": bool(acceptance),
+                        "people": list(dict.fromkeys(e.author_name for e in proposal + acceptance)),
+                        "agreed_ts": max(e.ts for e in proposal + acceptance),
+                        "replaces": existing[n - 1] if 1 <= n <= len(existing) else None})
+        if bad_numbers and not retry_note:
+            # Don't silently lose a real decision because the model mis-copied a number: ask once more, strictly.
+            again = self._extract_decisions(key, settings, batch, retry_note=(
+                "\n\nIMPORTANT: your last answer had decisions whose numbers or amounts were not typed in the "
+                "lines you cited (" + "; ".join(t[:80] for t in bad_numbers[:3]) + "). Copy every number exactly "
+                "from the proposal and acceptance lines."))
+            if again is None:
+                return None
+            have = {norm_key(o["text"]) for o in out}
+            out += [a for a in again if norm_key(a["text"]) not in have]
         return out
 
-    def _add_proposals(self, key: str, found: list[dict], ts: int) -> list[Decision]:
+    def _add_proposals(self, key: str, found: list[dict]) -> list[Decision]:
         new = []
         for f in found:
-            if any(_same_decision(d.text, f["text"]) for d in self.store.decisions(key)):
+            same = [d for d in self.store.decisions(key) if _same_decision(d.text, f["text"])]
+            if same:
+                # someone else just agreed to something already waiting: it becomes a two-person agreement
+                if f["consensus"] and not same[0].confirmed and self.store.add_acceptance(
+                        key, same[0].id, [e for e in f["evidence"] if e["role"] == "acceptance"]):
+                    new.append(self.store.decision(key, same[0].id))   # upgraded (already shown, if it was)
                 continue
-            old = f["replaces"]
-            d = Decision(group_key=key, text=f["text"], decided_by=", ".join(f["people"])[:120],
-                         source_message_id=f["evidence"][-1], evidence=",".join(f["evidence"])[:500],
-                         replaces=old.text if old else "", replaces_id=old.id if old else "",
-                         confirmed=False, ts=ts)
-            self.store.add_decision(d)     # the old version stays in force until this one is confirmed
-            new.append(d)
+            old: Decision | None = f["replaces"]
+            target = old
+            with self.store.tx():
+                if old and not old.confirmed:
+                    # a change to something still waiting: the newer version takes its place in the queue
+                    self.store.reject_decision(key, old.id, reason="superseded")
+                    target = self.store.decision(key, old.replaces_id) if old.replaces_id else None
+                d = Decision(group_key=key, text=f["text"], decided_by=", ".join(f["people"])[:120],
+                             source_message_id=f["evidence"][-1]["id"], evidence=json.dumps(f["evidence"])[:4000],
+                             replaces=target.text if target else "", replaces_id=target.id if target else "",
+                             confirmed=False, agreed_ts=f["agreed_ts"], consensus=f["consensus"])
+                if self.store.add_decision(d):   # False = the same decision is already live (database-enforced)
+                    new.append(d)
         return new
 
     def _proposal_text(self, shown: list[Decision], short: bool = False) -> str:
-        lines = [f"{i}. {d.text}" + (f" (replaces: {d.replaces})" if d.replaces else "")
-                 for i, d in enumerate(shown, 1)]
+        lines = []
+        for i, d in enumerate(shown, 1):
+            line = f"{i}. {d.text}" + (f" (replaces: {d.replaces})" if d.replaces else "")
+            if not d.consensus:
+                line += " (one person said this; it needs someone's ✅)"
+            lines.append(line)
         many = len(shown) > 1
-        ask = ("Reply ✅ or “yes” to save " + ("all of them, “yes 1” for one, or “no 2” to drop one"
-                                                   if many else "it, or “no” if that's wrong")
-               + f". If nobody objects within {PENDING_HOURS} hours, I'll save {'them' if many else 'it'}.")
-        return f"{PROPOSAL_HEAD}{' (adding to the record)' if short else ''}:\n" + "\n".join(lines) + "\n" + ask
+        ask = "Reply ✅ or “yes” to save " + ("all of them, “yes 1” for one, or “no 2” to drop one"
+                                             if many else "it, or “no” if that's wrong") + "."
+        if any(d.consensus for d in shown):
+            ask += (f" Items two of you already agreed on are saved if nobody objects within {PENDING_HOURS} hours."
+                    if any(not d.consensus for d in shown) else
+                    f" If nobody objects within {PENDING_HOURS} hours, I'll save {'them' if many else 'it'}.")
+        return f"{PROPOSAL_HEAD}{' (not saved yet)' if short else ''}:\n" + "\n".join(lines) + "\n" + ask
 
     def _waiting(self, msg: Message, new: list[Decision]) -> list[Decision]:
         """Everything still waiting for the group's ✅ (older proposals first), so numbers always match."""
@@ -880,38 +943,89 @@ class KreuuEngine:
 
     def _attach_proposal(self, msg: Message, reply: Reply, new: list[Decision], short: bool = False) -> None:
         shown = self._waiting(msg, new)
+        if not shown:
+            return
         reply.text += "\n\n" + self._proposal_text(shown, short=short)
         reply.proposal_ids = [d.id for d in shown]
-        self.store.set_decision_scan(msg.group_key, proposal=json.dumps(reply.proposal_ids), proposal_ts=msg.ts,
-                                     target=msg.reply_target or "")
+
+    @staticmethod
+    def _may_ask(settings: GroupSettings, persona: Persona, called: bool = False) -> bool:
+        """One place decides whether KREUU may post a proposal: when someone called it, or when the group
+        allows unprompted suggestions."""
+        return called or settings.suggest_decisions or settings.reply_mode != "mention" or persona.auto_logs_decisions
 
     def _propose(self, msg: Message, new: list[Decision], persona: Persona, announce: bool) -> Reply | None:
-        if persona.auto_logs_decisions:   # the Scribe keeps the record without asking
-            self.store.confirm_decisions(msg.group_key, ids=[d.id for d in new], by="the Scribe")
-            return Reply("📝 Noted for the record:\n" + "\n".join(f"• {d.text}" for d in new), Action.LOG_DECISION,
-                         persona=persona.key, saved_decisions=new)
-        if not announce:
-            return None    # stays "waiting for ✅"; it's only saved by silence once the group has been shown it
-        reply = Reply("", Action.LOG_DECISION, persona=persona.key, saved_decisions=new)
+        if persona.auto_logs_decisions:   # the Scribe saves what two people agreed on; one person still needs a ✅
+            agreed = [d for d in new if d.consensus]
+            saved = self.store.confirm_decisions(msg.group_key, [d.id for d in agreed], kind="scribe",
+                                                 actor_name="the Scribe") if agreed else []
+            rest = [d for d in new if not d.consensus]
+            if saved or rest:
+                reply = Reply(("📝 Noted for the record:\n" + "\n".join(f"• {d.text}" for d in saved)) if saved else "",
+                              Action.LOG_DECISION, persona=persona.key, saved_decisions=saved)
+                if rest:
+                    self._attach_proposal(msg, reply, [])
+                    reply.text = reply.text.lstrip()
+                return reply
+            return None
+        if not announce or not any(not d.shown_ts for d in new):
+            return None    # stays "waiting for ✅", never saved by silence until the group has been shown it
+        reply = Reply("", Action.LOG_DECISION, persona=persona.key)
         self._attach_proposal(msg, reply, new)
         reply.text = reply.text.lstrip()
-        return reply
+        return reply if reply.proposal_ids else None
 
-    def delivered(self, group_key: str, reply: Reply | None, ts: int | None = None) -> None:
-        """Adapters call this once a reply has really been posted. The 6-hour clock for any proposal in it
-        starts here, so a proposal that never reached the group can never be saved by 'silence'."""
-        if reply is not None and reply.proposal_ids:
-            self.store.mark_shown(group_key, reply.proposal_ids, ts or int(time.time()))
-            self.store.bump("proposal_shown", len(reply.proposal_ids))
+    def delivered(self, group_key: str, reply: Reply | None, message_ids: list | None = None,
+                  complete: bool = True, ts: int | None = None) -> None:
+        """Adapters call this once a reply has really been posted, with the platform ids of every part.
+        Only a COMPLETE delivery starts the 6-hour clock or binds the proposal to those messages; a wipe
+        happens only after the copy of the record was delivered."""
+        if reply is None:
+            return
+        ts = ts or int(time.time())
+        ids = [str(i) for i in (message_ids or []) if i]
+        if reply.proposal_ids and complete:
+            self.store.save_proposal_messages(group_key, ids or [f"local-{reply.proposal_ids[0]}"], reply.proposal_ids,
+                                              ts)
+            n = self.store.mark_shown(group_key, reply.proposal_ids, ts)
+            self.store.bump("proposal_shown", n)
+        elif reply.proposal_ids:
+            self.store.bump("proposal_partial_delivery")
+        if reply.after_delivery == "wipe":
+            who = self._pending_wipes.pop(group_key, None)
+            if who and complete:
+                self._do_wipe(group_key, who)
+            elif who:
+                log.warning("wipe in %s not done: the record copy wasn't fully delivered", group_key)
 
-    def _proposal_in(self, text: str, key: str) -> list[Decision]:
-        """The decisions listed in a proposal message, in its own numbering (for replies to older proposals)."""
+    def _listed_for(self, msg: Message) -> list[Decision | None] | None:
+        """The decisions a yes/no refers to, bound to the exact proposal message when we can see it."""
+        key = msg.group_key
+        if msg.reply_to_id:
+            ids = self.store.proposal_for_message(key, msg.reply_to_id)
+            if ids is not None:
+                return [self.store.decision(key, i) for i in ids]
+        if msg.reply_to_text and PROPOSAL_HEAD in msg.reply_to_text and msg.replies_to_bot:
+            return self._proposal_in(msg.reply_to_text, key)     # older messages sent before ids were kept
+        if msg.reply_to_text:
+            return None                                          # replying to something else: not an answer
+        recent = self.store.recent_messages(key, 3)
+        right_after = len(recent) >= 2 and recent[-2].is_bot and PROPOSAL_HEAD in recent[-2].text
+        if not (right_after or self.is_called(msg)):
+            return None                                          # a stray "yes" in the chat is not an answer
+        latest = self.store.latest_proposal(key, msg.ts - 30 * 60)
+        if latest:
+            return [self.store.decision(key, i) for i in latest[1]]
+        return self._proposal_in(recent[-2].text, key) if right_after else None
+
+    def _proposal_in(self, text: str, key: str) -> list[Decision | None]:
+        """Legacy: the decisions listed in a proposal message's text, in its own numbering."""
         by_text = {d.text: d for d in self.store.decisions(key, include_inactive=True)
-                   if not d.confirmed or d.confirmed_by == "silence"}
+                   if d.active and (not d.confirmed or d.confirm_kind == "silence")}
         out = []
-        text = (text or "").split(PROPOSAL_HEAD, 1)[-1]      # only the proposal's own list, not anything above it
+        text = (text or "").split(PROPOSAL_HEAD, 1)[-1]
         for line in text.splitlines():
-            m = re.match(r"^\s*(\d{1,2})\.\s+(.+?)(?:\s+\(replaces: .*\))?\s*$", line)
+            m = re.match(r"^\s*(\d{1,2})\.\s+(.+?)(?:\s+\(replaces: .*?\))?(?:\s+\(one person said.*\))?\s*$", line)
             if m:
                 out.append(by_text.get(m.group(2).strip()))
         return out
@@ -919,42 +1033,37 @@ class KreuuEngine:
     def _answer_proposal(self, msg: Message) -> Reply | None:
         """A clear “yes” / “✅” / “yes 2” / “no 1” in answer to KREUU's proposed decisions. Anything less clear
         ("yes, but let's wait") is left alone and read as normal chat."""
-        key = msg.group_key
         bare = (strip_mention(msg.text) or msg.text).strip()
         yes, no = YES_ONLY.match(bare), NO_ONLY.match(bare)
         if not (yes or no):
             return None
-        replying = PROPOSAL_HEAD in (msg.reply_to_text or "")
-        if replying:
-            listed = self._proposal_in(msg.reply_to_text, key)     # bound to THAT message's list and numbers
-        else:
-            scan = self.store.decision_scan(key)
-            if not scan["proposal"] or msg.ts - scan["proposal_ts"] > 24 * 3600:
-                return None
-            recent = self.store.recent_messages(key, 3)
-            right_after = len(recent) >= 2 and recent[-2].is_bot and PROPOSAL_HEAD in recent[-2].text
-            if not (right_after or self.is_called(msg)):
-                return None
-            try:
-                listed = [self.store.decision(key, i) for i in json.loads(scan["proposal"])]
-            except json.JSONDecodeError:
-                return None
-        if not any(listed):
+        listed = self._listed_for(msg)
+        if not listed or not any(listed):
             return None
-        nums = [int(n) for n in re.findall(r"\b(\d{1,2})\b", (yes or no).group(0))]
+        sel = (yes or no).group("sel") or ""                    # numbers ONLY from the selector, never the reason
+        nums = [int(n) for n in re.findall(r"\d{1,2}", sel)]
+        return self._apply_answer(msg.group_key, listed, nums, bool(yes), msg.author_id, msg.author_name,
+                                  msg.message_id)
+
+    def _apply_answer(self, key: str, listed: list[Decision | None], nums: list[int], yes: bool, author_id: str,
+                      author: str, message_id: str = "") -> Reply | None:
+        persona = self.store.get_settings(key).persona
         bad = [n for n in nums if not 1 <= n <= len(listed) or listed[n - 1] is None]
         if bad:
             return Reply(f"There's no item {bad[0]} in that list (it has {len(listed)}). Nothing was changed.",
-                         Action.LOG_DECISION, persona=self.store.get_settings(key).persona)
+                         Action.LOG_DECISION, persona=persona)
         picked = [listed[n - 1] for n in nums] if nums else [d for d in listed if d]
-        persona = self.store.get_settings(key).persona
-        if no:
+        if not yes:
             dropped = []
             for d in picked:
-                if not d.confirmed and self.store.drop_decision(key, d.id):
-                    dropped.append(d)
-                elif d.confirmed_by == "silence" and self.store.undo_silent_confirm(key, d.id):
-                    dropped.append(d)
+                fresh = self.store.decision(key, d.id)
+                if not fresh or not fresh.active:
+                    continue
+                if not fresh.confirmed and self.store.reject_decision(key, d.id, author_id, author, message_id):
+                    dropped.append(fresh)
+                elif fresh.confirm_kind == "silence" and self.store.undo_silent_confirm(key, d.id, author_id, author,
+                                                                                       message_id):
+                    dropped.append(fresh)
             if not dropped:
                 return None
             self.store.bump("proposal_rejected", len(dropped))
@@ -963,83 +1072,108 @@ class KreuuEngine:
             return Reply("Got it, that's not in the record:\n" + "\n".join(f"• {d.text}" for d in dropped) + note +
                          f"\nTell me what was actually agreed and I'll save it (“@{self.bot_name} decision: …”).",
                          Action.LOG_DECISION, persona=persona)
-        saved = self.store.confirm_decisions(key, ids=[d.id for d in picked if not d.confirmed], by=msg.author_name)
+        saved = self.store.confirm_decisions(key, [d.id for d in picked], kind="person", actor_id=author_id,
+                                             actor_name=author, message_id=message_id)
         if not saved:
             return None
         self.store.bump("proposal_confirmed", len(saved))
-        return Reply(f"Saved to the group's record ✅ (confirmed by {msg.author_name})\n"
+        return Reply(f"Saved to the group's record ✅ (confirmed by {author})\n"
                      + "\n".join(f"• {d.text}" + (f" (replaces: {d.replaces})" if d.replaces else "") for d in saved),
                      Action.LOG_DECISION, persona=persona, saved_decisions=saved)
 
-    def react_to_proposal(self, group_key: str, author: str, proposal_text: str, yes: bool) -> Reply | None:
-        """A ✅ / ❌ reaction on a proposal message (Discord)."""
-        msg = Message(platform=group_key.split(":", 1)[0], group_id="", author_id="", author_name=author,
-                      text="✅" if yes else "no", reply_to_text=proposal_text, replies_to_bot=True)
-        msg_key = group_key
-        listed = self._proposal_in(proposal_text, msg_key)
-        if not any(listed):
+    def react_to_proposal(self, group_key: str, author: str, proposal_text: str, yes: bool,
+                          message_id: str = "", author_id: str = "") -> Reply | None:
+        """A ✅ / ❌ reaction on a proposal message. Bound by the message's id; text only for old messages."""
+        listed = None
+        if message_id:
+            ids = self.store.proposal_for_message(group_key, str(message_id))
+            if ids is not None:
+                listed = [self.store.decision(group_key, i) for i in ids]
+        if listed is None and proposal_text and PROPOSAL_HEAD in proposal_text:
+            listed = self._proposal_in(proposal_text, group_key)
+        if not listed or not any(listed):
             return None
-        if yes:
-            saved = self.store.confirm_decisions(msg_key, ids=[d.id for d in listed if d and not d.confirmed],
-                                                 by=author)
-            if not saved:
-                return None
-            self.store.bump("proposal_confirmed", len(saved))
-            return Reply(f"Saved to the group's record ✅ (confirmed by {author})\n"
-                         + "\n".join(f"• {d.text}" for d in saved), Action.LOG_DECISION,
-                         persona=self.store.get_settings(msg_key).persona, saved_decisions=saved)
-        dropped = [d for d in listed if d and (self.store.drop_decision(msg_key, d.id)
-                                               or self.store.undo_silent_confirm(msg_key, d.id))]
-        if not dropped:
-            return None
-        return Reply("Got it, that's not in the record:\n" + "\n".join(f"• {d.text}" for d in dropped),
-                     Action.LOG_DECISION, persona=self.store.get_settings(msg_key).persona)
+        return self._apply_answer(group_key, listed, [], yes, author_id, author)
+
+    @staticmethod
+    def _evidence_ids(d: Decision) -> set[str]:
+        try:
+            return {str(e.get("id")) for e in json.loads(d.evidence)}
+        except (ValueError, TypeError, AttributeError):
+            return set(filter(None, (d.evidence or "").split(",")))   # older rows
 
     def message_edited(self, group_key: str, message_id: str, text: str | None) -> None:
-        """Someone edited (text) or deleted (None) a message. Memory follows, and any proposal that rested on
-        it is withdrawn and the chat re-read, so KREUU never keeps an interpretation the author took back."""
+        """Someone edited (text) or deleted (None) a message. Memory follows it everywhere (search index and
+        summaries too), and anything in the record that rested on it is reopened or withdrawn."""
         ts = (self.store.update_message_text(group_key, message_id, text) if text is not None
               else self.store.delete_message(group_key, message_id))
         if not ts:
             return
-        touched = [d for d in self.store.decisions(group_key)
-                   if not d.confirmed and message_id in d.evidence.split(",")]
+        touched = [d for d in self.store.decisions(group_key) if message_id in self._evidence_ids(d)]
         for d in touched:
-            self.store.drop_decision(group_key, d.id)
-        if touched:
-            last = self.store.decision_scan(group_key)["last_ts"]
-            self.store.set_decision_scan(group_key, last_ts=min(last, ts - 1))
-            self.store.bump("proposal_withdrawn_after_edit", len(touched))
+            if not d.confirmed:
+                self.store.reject_decision(group_key, d.id, reason="withdrawn")
+            elif d.confirm_kind == "silence":     # nobody actually said yes: it has to be asked again
+                self.store.unconfirm_silent(group_key, d.id, note=f"message {message_id} was edited or deleted")
+        if touched or text is not None:
+            scan = self.store.decision_scan(group_key)
+            if scan["last_ts"] >= ts:
+                self.store.set_decision_scan(group_key, last_ts=ts - 1, last_seq=2 ** 62)   # re-read from there
+            self.store.bump("decision_reopened_after_edit", len(touched))
 
     def sweep_decisions(self, platform: str, now_ts: int | None = None) -> list[dict]:
-        """Background check (every ~30s from the adapters): groups that went quiet with unchecked chat get
-        scanned, so a short burst of agreement inside the cooldown is never missed."""
+        """Background work (every ~30s from each chat app), one group at a time so one failure never stops
+        the rest: (1) save by silence what two people agreed on and the group saw 6+ hours ago, with a
+        notice; (2) check quiet groups for new decisions; (3) re-post proposals that never reached the group."""
         now_ts = now_ts or int(time.time())
         out = []
-        for key in self.store.groups_waiting_for_scan(now_ts - 120):
-            if not key.startswith(platform + ":"):
-                continue
-            target = self.store.decision_scan(key)["target"]
-            settings = self.store.get_settings(key)
-            if not settings.memory_enabled:
-                continue
-            msg = Message(platform=platform, group_id=key.split(":", 1)[1], author_id="", author_name="",
-                          text="", ts=now_ts, reply_target=target)
+        for key in self.store.groups_with_due_decisions(platform, now_ts - PENDING_HOURS * 3600):
             try:
-                new, _ = self._scan_decisions(msg, settings)
+                ids = self.store.due_for_silence(key, now_ts - PENDING_HOURS * 3600)
+                saved = self.store.confirm_decisions(key, ids, kind="silence", actor_name="nobody objected",
+                                                     ts=now_ts)
+                target = self.store.decision_scan(key)["target"]
+                if saved and target:
+                    reply = Reply(f"📝 Saved to the record after {PENDING_HOURS} hours with no objection:\n"
+                                  + "\n".join(f"• {d.text}" for d in saved)
+                                  + "\nIf that's wrong, reply “no” to this message and I'll take it back.",
+                                  Action.LOG_DECISION, persona=self.store.get_settings(key).persona,
+                                  saved_decisions=saved, unprompted=True)
+                    out.append({"group_key": key, "target": target, "reply": reply})
+                self.store.bump("saved_by_silence", len(saved))
+            except Exception:
+                log.exception("saving by silence failed for %s", key)
+                self.store.bump("sweep_failed")
+        for key in self.store.groups_waiting_for_scan(platform, now_ts - 120):
+            try:
+                item = self._sweep_group(platform, key, now_ts)
             except Exception:
                 log.exception("decision sweep failed for %s", key)
+                self.store.bump("sweep_failed")
                 continue
-            if not new or not target:
-                continue
-            persona = personas.get(settings.persona)
-            reply = self._propose(msg, new, persona, announce=settings.suggest_decisions
-                                  or settings.reply_mode != "mention" or persona.auto_logs_decisions)
-            if reply:
-                reply.unprompted = True
-                self._remember_reply(msg, reply)
-                out.append({"group_key": key, "target": target, "reply": reply})
+            if item:
+                out.append(item)
         return out
+
+    def _sweep_group(self, platform: str, key: str, now_ts: int) -> dict | None:
+        settings = self.store.get_settings(key)
+        if not settings.memory_enabled:
+            return None
+        self.store.expire_stale_proposals(key, now_ts - 7 * 86400)
+        target = self.store.decision_scan(key)["target"]
+        msg = Message(platform=platform, group_id=key.split(":", 1)[1], author_id="", author_name="",
+                      text="", ts=now_ts, reply_target=target)
+        self._scan_decisions(msg, settings)
+        unshown = [d for d in self.store.decisions(key) if not d.confirmed and not d.shown_ts]
+        persona = personas.get(settings.persona)
+        if not unshown or not target or not self._may_ask(settings, persona):
+            return None
+        reply = self._propose(msg, unshown, persona, announce=True)
+        if not reply:
+            return None
+        reply.unprompted = True
+        self._remember_reply(msg, reply)
+        return {"group_key": key, "target": target, "reply": reply}
 
     def _log_decision(self, msg: Message, action: Action, persona: Persona, quiet: bool = False) -> Reply:
         key = msg.group_key
@@ -1048,61 +1182,96 @@ class KreuuEngine:
             found = {"decision": explicit.group(1).strip(), "decided_by": msg.author_name, "replaces": ""}
         else:
             found = self._extract_json(prompts.EXTRACT_DECISION, msg) or {}
-        text = (found.get("decision") or "").strip()
+        text = str(found.get("decision") or "").strip()[:400]
         if not text:
             return Reply("I couldn't spot a clear decision. Tell me directly, e.g. "
                          f"“@{self.bot_name} decision: we launch on 11 Dec”.", action, persona=persona.key)
         same = [d for d in self.store.decisions(key) if _same_decision(d.text, text)]
         if same:
-            if any(not d.confirmed for d in same):
-                self.store.confirm_decisions(key, ids=[d.id for d in same if not d.confirmed], by=msg.author_name)
+            pending = [d.id for d in same if not d.confirmed]
+            if pending:
+                saved = self.store.confirm_decisions(key, pending, kind="explicit", actor_id=msg.author_id,
+                                                     actor_name=msg.author_name, message_id=msg.message_id)
                 return Reply(f"Saved to the group's record ✅\n• {same[0].text}", action, persona=persona.key,
-                             saved_decisions=same)
+                             saved_decisions=saved)
+            return Reply(f"That's already saved: “{same[0].text}”.", action, persona=persona.key)
+        ev = json.dumps([{"id": msg.message_id, "author_id": msg.author_id, "author": msg.author_name,
+                          "role": "proposal"}])
+        # Does it change something already in the record? Only a clear match on the same subject counts, and a
+        # change is never applied on one person's say-so: it's proposed, and the old version stays until ✅.
+        old = _replaced(self.store.decisions(key), str(found.get("replaces") or ""), text)
+        d = Decision(group_key=key, text=text, decided_by=(found.get("decided_by") or msg.author_name)[:120],
+                     source_message_id=msg.message_id, evidence=ev, agreed_ts=msg.ts, consensus=False,
+                     replaces=old.text if old else "", replaces_id=old.id if old else "",
+                     confirmed=not old, confirm_kind="" if old else "explicit",
+                     confirmer_id="" if old else msg.author_id, confirmed_by="" if old else msg.author_name,
+                     confirmed_ts=0 if old else msg.ts, confirm_msg_id="" if old else msg.message_id)
+        if not self.store.add_decision(d):
             return Reply(f"That's already saved: “{text}”.", action, persona=persona.key)
-        replaced, replaced_id = "", ""
-        if found.get("replaces"):   # a person asked for this change explicitly, so it takes effect now
-            for d in self.store.decisions(key):
-                if d.confirmed and _similar(d.text, found["replaces"]):
-                    self.store.deactivate_decision(key, d.id)
-                    replaced, replaced_id = d.text, d.id
-        decision = Decision(group_key=key, text=text[:400], decided_by=(found.get("decided_by") or "")[:120],
-                            source_message_id=msg.message_id, replaces=replaced, replaces_id=replaced_id,
-                            confirmed_by=msg.author_name, evidence=msg.message_id)
-        self.store.add_decision(decision)
-        extra = f"\n(This replaces: {replaced})" if replaced else ""
+        if old:
+            reply = Reply(f"That would change the record:\n• Now: {old.text}\n• New: {text}\n"
+                          "The current version stays until someone else confirms the change.", action,
+                          persona=persona.key)
+            self._attach_proposal(msg, reply, [d], short=True)
+            return reply
         head = "📝 Noted" if quiet else "Saved for this group ✅"
-        return Reply(f"{head}\n• Decision: {decision.text}{extra}", action, saved_decisions=[decision],
-                     persona=persona.key)
+        return Reply(f"{head}\n• Decision: {d.text}", action, saved_decisions=[d], persona=persona.key)
 
     def _forget(self, msg: Message, action: Action, persona: Persona) -> Reply:
         key = msg.group_key
         body = strip_mention(msg.text)
+        if re.search(r"\bwhat (do|did) you (have|know|keep|store|remember) (on|about) me\b", body, re.I):
+            return self._what_i_have(msg, action, persona)
+        if re.search(r"\bforget (about )?me\b|\b(delete|erase|remove) (all )?(of )?my (messages|data|stuff)\b",
+                     body, re.I):
+            n = self.store.forget_person(key, msg.author_id)
+            self.store.bump("forget_me")
+            return Reply(f"Done, {msg.author_name}. I deleted the {n} message{'s' if n != 1 else ''} of yours I had "
+                         "for this group, and any summaries that included them. Decisions the group saved stay in "
+                         "the record, because they belong to everyone; an admin can remove one with "
+                         f"“@{self.bot_name} forget decision 2”. To stop me remembering this group at all, an admin "
+                         "can turn memory off at kreuu.org.", action, persona=persona.key)
         if re.search(r"\b(undo|restore|bring (it |that )?back)\b", body, re.I):
             did = self._last_removed.pop(key, "")
-            d = self.store.decision(key, did) if did else None
-            if not d:
+            if not did or not self.store.restore_decision(key, did, msg.author_id, msg.author_name):
                 return Reply("There's nothing recent to bring back.", action, persona=persona.key)
-            self.store._exec("UPDATE decisions SET active=1 WHERE group_key=? AND id=?", (key, d.id))
-            return Reply(f"Back in the record: “{d.text}”.", action, persona=persona.key)
+            return Reply(f"Back in the record: “{self.store.decision(key, did).text}”.", action, persona=persona.key)
         if re.search(r"\beverything|all (of )?(your )?memory|all decisions\b", body, re.I):
             return self._ask_to_wipe(msg, action, persona)
         ds = self.store.decisions(key)
         if not ds:
             return Reply("There's nothing saved to forget.", action, persona=persona.key)
         n = re.search(r"\b(?:decision|number|#)\s*(\d+)\b", body, re.I)
-        if n and not 0 < int(n.group(1)) <= len(ds):
+        if not n:
+            return Reply(f"Which one? Say “@{self.bot_name} forget decision 2” (numbers as in "
+                         f"“@{self.bot_name} what did we decide”). Nothing was changed.", action, persona=persona.key)
+        if not 0 < int(n.group(1)) <= len(ds):
             return Reply(f"There's no decision {n.group(1)} (the record has {len(ds)}). Nothing was changed.",
                          action, persona=persona.key)
-        target = ds[int(n.group(1)) - 1] if n else ds[-1]
-        self.store.deactivate_decision(key, target.id)        # kept in the history, not deleted
+        target = ds[int(n.group(1)) - 1]
+        self.store.remove_decision(key, target.id, msg.author_id, msg.author_name, msg.message_id)  # kept in history
         self._last_removed[key] = target.id
-        log.info("decision removed in %s by %s: %s", key, msg.author_name, target.text[:80])
+        log.info("decision removed in %s by %s", key, msg.author_name)
         return Reply(f"Removed from the record by {msg.author_name}: “{target.text}”.\n"
                      f"Say “@{self.bot_name} undo” to bring it back.", action, persona=persona.key)
 
+    def _what_i_have(self, msg: Message, action: Action, persona: Persona) -> Reply:
+        s = self.store.person_summary(msg.group_key, msg.author_id)
+        tz = self.store.get_settings(msg.group_key).timezone
+        if not s["messages"]:
+            return Reply(f"I don't have any messages from you in this group, {msg.author_name}.", action,
+                         persona=persona.key)
+        return Reply(f"Here's what I keep about you in this group, {msg.author_name}:\n"
+                     f"• {s['messages']} of your messages, from {_stamp(s['first'], tz)} to {_stamp(s['last'], tz)} "
+                     f"(I keep chat for {self.memory.retention // 86400} days, then only short summaries)\n"
+                     f"• your display name and chat id, so I know who said what\n"
+                     f"• {s['decisions']} saved decision{'s' if s['decisions'] != 1 else ''} that cite something you said\n"
+                     "Nothing from other groups, and nothing outside this chat.\n"
+                     f"Say “@{self.bot_name} forget me” and I'll delete your messages here.", action, persona=persona.key)
+
     def _ask_to_wipe(self, msg: Message, action: Action, persona: Persona) -> Reply:
-        """Wiping a group's memory affects everyone, so: admins only, typed confirmation, a copy of the record
-        first, and a note of who did it."""
+        """Wiping a group's memory affects everyone, so: admins only, an exact typed confirmation, a copy of the
+        record delivered first, and a note of who did it."""
         key = msg.group_key
         if not msg.is_admin:
             return Reply("Only a server or group admin can wipe my memory for everyone. Ask an admin, or whoever "
@@ -1111,28 +1280,33 @@ class KreuuEngine:
         self._wipes[key] = (msg.author_id, msg.ts)
         return Reply(f"⚠️ This permanently deletes everything I remember for this group: {n_msg} messages, "
                      f"{n_dec} decisions and every to-do and file. Nobody can undo it.\n"
-                     f"To go ahead, reply “@{self.bot_name} confirm wipe” within 10 minutes.", action,
-                     persona=persona.key)
+                     f"To go ahead, send exactly “@{self.bot_name} confirm wipe” within 10 minutes. I'll post a "
+                     "copy of the record first, then delete.", action, persona=persona.key)
 
     def _confirm_wipe(self, msg: Message, persona: Persona) -> Reply | None:
         key = msg.group_key
         asked = self._wipes.get(key)
-        if not asked or not re.search(r"\bconfirm wipe\b", msg.text, re.I):
+        if not asked or not CONFIRM_WIPE.match(strip_mention(msg.text).strip()):
             return None
         if asked[0] != msg.author_id or msg.ts - asked[1] > 600 or not msg.is_admin:
             return Reply("That wipe request has expired or was made by someone else. An admin can ask again.",
                          Action.FORGET, persona=persona.key)
         self._wipes.pop(key, None)
         from app.services import progress
-        record = progress.to_text(progress.build(self.store, key), self.bot_name)   # a last copy, in the chat
-        d = self.store.clear_decisions(key)
-        a = self.store.clear_action_items(key)
-        m = self.store.clear_messages(key)
-        log.warning("memory wiped in %s by %s (%s decisions, %s messages)", key, msg.author_name, d, m)
+        record = progress.to_text(progress.build(self.store, key), self.bot_name)
+        self._pending_wipes[key] = msg.author_name
+        reply = Reply(f"Here's the record as it is now, so you keep a copy:\n\n{record}\n\n"
+                      f"🗑️ Wiping my memory for this group now, as {msg.author_name} asked.",
+                      Action.FORGET, persona=persona.key)
+        reply.after_delivery = "wipe"       # deleted only once this copy has really been posted
+        if self.inline_housekeeping:
+            self.delivered(key, reply, ["local"], complete=True)
+        return reply
+
+    def _do_wipe(self, key: str, who: str) -> None:
+        counts = self.store.wipe_memory(key)
+        log.warning("memory wiped in %s by %s: %s", key, who, counts)
         self.store.bump("memory_wiped")
-        return Reply(f"Done. {msg.author_name} wiped my memory for this group ({d} decisions, {a} to-dos, "
-                     f"{m} messages). Here's the record as it was, in case you need it:\n\n{record}",
-                     Action.FORGET, persona=persona.key)
 
     def _extract_actions(self, msg: Message, action: Action, persona: Persona) -> Reply:
         key = msg.group_key
@@ -1282,3 +1456,65 @@ def _numbers_from(text: str, source: str) -> bool:
 def _similar(a: str, b: str) -> bool:
     wa, wb = set(re.findall(r"\w+", a.lower())), set(re.findall(r"\w+", b.lower()))
     return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.6
+
+
+_CLAIM = re.compile(r"\b(confirmed|decided|agreed(?: on)?|settled|finali[sz]ed|locked(?: in)?|approved|"
+                    r"moved to|changed to|is now|will be)\b", re.I)
+
+
+def soften_unrecorded(text: str, confirmed: list) -> str:
+    """Deterministic guard: a sentence that presents something as decided, but matches nothing confirmed in
+    the record, is relabelled as discussed. The model can't contradict the record, however it phrases it."""
+    out = []
+    for line in (text or "").split("\n"):
+        parts = re.split(r"(?<=[.!?])\s+", line)
+        fixed = []
+        for p in parts:
+            if _CLAIM.search(p) and not any(_supports(d.text, p) for d in confirmed):
+                p = _CLAIM.sub(lambda m: {"confirmed": "proposed", "decided": "discussed", "agreed": "suggested",
+                                          "agreed on": "suggested", "settled": "discussed",
+                                          "approved": "suggested", "moved to": "suggested moving to",
+                                          "changed to": "suggested changing to", "is now": "may be",
+                                          "will be": "may be"}.get(m.group(0).lower(), "discussed"), p)
+                if "not in the record" not in p:
+                    p = p.rstrip() + " (not confirmed in the record)"
+            fixed.append(p)
+        out.append(" ".join(fixed))
+    return "\n".join(out)
+
+
+def _supports(decision: str, sentence: str) -> bool:
+    """A confirmed decision backs a sentence only if every number in the sentence is in the decision and
+    they share real words."""
+    nums = _numbers(sentence)
+    if nums and not nums <= _numbers(decision):
+        return False
+    stop = {"the", "a", "an", "we", "is", "to", "of", "and", "on", "for", "it", "was", "be", "will", "group"}
+    wa = set(re.findall(r"[a-z]{3,}", decision.lower())) - stop
+    wb = set(re.findall(r"[a-z]{3,}", sentence.lower())) - stop - {m.lower() for m in _CLAIM.findall(sentence)}
+    return bool(wa) and len(wa & wb) >= max(1, min(3, len(wa) // 2))
+
+
+def _replaced(record: list, hint: str, new_text: str):
+    """The confirmed decision a new one would change: the model's hint must clearly match ONE item on the
+    same subject. Ambiguous = no replacement (the new decision is added, nothing is retired)."""
+    if not hint.strip():
+        return None
+    stop = {"the", "a", "an", "we", "is", "to", "of", "and", "on", "for", "it", "will", "be"}
+    def words(t: str) -> set:
+        return set(re.findall(r"[a-z]{3,}", t.lower())) - stop
+    hw, nw = words(hint), words(new_text)
+    scored = []
+    for d in record:
+        if not d.confirmed:
+            continue
+        dw = words(d.text)
+        if not dw:
+            continue
+        h = len(dw & hw) / len(dw | hw) if hw else 0
+        if h >= 0.6 and dw & nw:
+            scored.append((h, d))
+    scored.sort(key=lambda x: -x[0])
+    if len(scored) == 1 or (len(scored) > 1 and scored[0][0] - scored[1][0] >= 0.2):
+        return scored[0][1]
+    return None
