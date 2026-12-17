@@ -123,6 +123,22 @@ def invite_discord(c: Container = Depends(get_container)):
                             status_code=302)
 
 
+@router.get("/health/ready")
+def ready(c: Container = Depends(get_container)):
+    """Deep check for uptime monitors: the database answers and the AI isn't out of allowance everywhere."""
+    from app.core.container import STATUS
+    problems = []
+    try:
+        c.store._rows("SELECT 1")
+    except Exception:
+        problems.append("database")
+    if c.settings.discord_bot_token and not str(STATUS.get("discord", "")).startswith("online"):
+        problems.append("discord")
+    body_ = {"status": "ok" if not problems else "degraded", "problems": problems}
+    return JSONResponse(body_, status_code=200 if not problems else 503,
+                        headers={"cache-control": "no-store"})
+
+
 @router.get("/health")
 def health(c: Container = Depends(get_container)):
     from app.core.container import STATUS
@@ -735,8 +751,10 @@ def _safe_handle(fn, update, c):
     import logging
     try:
         fn(update, c)
-    except Exception:
+    except Exception as exc:
         logging.getLogger("kreuu.telegram").exception("update failed")
+        from app.core.reliability import alerts_for
+        alerts_for(c.notifier).report("telegram message", exc)
 
 
 # ---------------------------------------------------------------- icons, link previews, SEO

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.routes import router
+from app.core.reliability import SLOW_MS, alerts_for, new_request_id
 from app.core.container import get_container
 from app.services.auth import AuthError
 
@@ -50,10 +51,33 @@ async def auth_error(_: Request, exc: AuthError):
     return JSONResponse({"error": str(exc)}, status_code=exc.status)
 
 
+alerts = alerts_for(container.notifier)
+
+
 @app.exception_handler(Exception)
-async def unexpected(_: Request, exc: Exception):
-    logging.getLogger("kreuu.api").exception("unhandled error")
-    return JSONResponse({"error": "Something went wrong on our side. Please try again."}, status_code=500)
+async def unexpected(request: Request, exc: Exception):
+    rid = getattr(request.state, "request_id", "")
+    logging.getLogger("kreuu.api").exception("unhandled error (request %s)", rid)
+    alerts.report(request.url.path, exc, rid)
+    return JSONResponse({"error": "Something went wrong on our side. Please try again.", "request_id": rid},
+                        status_code=500)
+
+
+@app.middleware("http")
+async def request_ids(request: Request, call_next):
+    """Every request gets an id (in the X-Request-Id header and the logs) and is timed."""
+    import time as _t
+    rid = new_request_id()
+    request.state.request_id = rid
+    started = _t.monotonic()
+    response = await call_next(request)
+    ms = int((_t.monotonic() - started) * 1000)
+    response.headers["x-request-id"] = rid
+    if ms >= SLOW_MS:
+        logging.getLogger("kreuu.ops").warning("slow request %s %s took %dms (request %s)", request.method,
+                                               request.url.path, ms, rid)
+        container.store.bump("slow_request", ms=ms)
+    return response
 
 
 app.include_router(router)

@@ -27,6 +27,7 @@ except ImportError as exc:  # pragma: no cover
 from app.core.ai import personas
 from app.core.ai.types import Action, Message, Reply
 from app.core.container import Container, get_container
+from app.core.reliability import alerts_for
 from app.core.ai.engine import PROPOSAL_HEAD
 from app.integrations.discord.normalise import chunk, history_message, is_admin, private_channel_id, to_message
 
@@ -159,8 +160,9 @@ class KreuuBot(discord.Client):
                     reply = await asyncio.to_thread(self.c.engine.receive, msg)
             else:
                 reply = await asyncio.to_thread(self.c.engine.receive, msg)
-        except Exception:
+        except Exception as exc:
             log.exception("engine error")
+            alerts_for(self.c.notifier).report("discord message", exc)
             if called:
                 await message.reply("Sorry, something went wrong on my side. Try again in a moment.",
                                     mention_author=False)

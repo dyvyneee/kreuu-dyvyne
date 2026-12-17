@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import random
 import re
 import time
 import urllib.error
@@ -51,10 +52,18 @@ def _post_json(url: str, payload: dict, headers: dict, timeout: float, retries: 
             last = ProviderError(f"HTTP {exc.code}: {detail[:300]}", exc.code)
             if exc.code not in (408, 500, 502, 503, 504, 529):
                 break  # auth errors and rate limits: no point waiting here, the next model takes over
+            wait = exc.headers.get("retry-after") if exc.headers else None
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last = ProviderError(f"network error: {exc}", 0)
+            wait = None
         if attempt < retries:
-            time.sleep(1.0)
+            # exponential backoff with jitter (0.5s, 1s… plus a random bit), so many groups retrying at once
+            # don't all hit the provider in the same instant; a short Retry-After from the provider wins
+            try:
+                pause = min(float(wait), 4.0) if wait else 0.5 * (2 ** attempt) + random.random() * 0.4
+            except ValueError:
+                pause = 0.5 * (2 ** attempt)
+            time.sleep(pause)
     raise last or ProviderError("unknown provider error")
 
 
@@ -273,8 +282,10 @@ class FastFirstProvider:
     can't take to the main model: long context, images, background jobs, or its free allowance running out."""
     supports_quick = True
 
-    def __init__(self, fast: "OpenAICompatibleProvider", main, max_tokens_in: int = 5500):
+    def __init__(self, fast: "OpenAICompatibleProvider", main, max_tokens_in: int = 5500,
+                 max_backup_tokens: int = 60000):
         self.fast, self.main, self.max_tokens_in = fast, main, max_tokens_in
+        self.max_backup_tokens = max_backup_tokens
         self.supports_images = getattr(main, "supports_images", False)
         self.name = f"{fast.model.split('/')[-1]} (Groq) first, {getattr(main, 'name', 'main')} as backup"
 
@@ -290,7 +301,15 @@ class FastFirstProvider:
             kw["quick"] = quick
         if images and getattr(self.main, "supports_images", False):
             kw["images"] = images
-        return self.main.complete(system, user, max_tokens, **kw)
+        try:
+            return self.main.complete(system, user, max_tokens, **kw)
+        except ProviderError as exc:
+            # The main model is down or out of free allowance: the fast model is the backup for everything it
+            # can read (it has a large context window; it just can't see images).
+            if images or size > self.max_backup_tokens:
+                raise
+            log.warning("main model unavailable (%s), answering with the fast model", str(exc)[:120])
+            return self.fast.complete(system, user, max_tokens)
 
 
 def build_provider(settings: Settings) -> LLMProvider:
