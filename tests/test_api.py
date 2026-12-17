@@ -71,9 +71,10 @@ def test_setup_connect_page_go_and_callback(client):
     tg = client.get(f"/go/{sid}/telegram", follow_redirects=False)
     assert tg.headers["location"] == f"https://t.me/KreuuBot?startgroup={sid}"
     assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "pending"
+    # a server id typed into the address proves nothing: without Discord's code exchange it's refused
     cb = client.get(f"/api/v1/discord/callback?state={sid}&guild_id=998877665544", follow_redirects=False)
-    assert cb.status_code == 303 and cb.headers["location"] == f"/connect/{sid}?connected=1"
-    assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "connected"
+    assert cb.status_code == 200 and "prove which server" in cb.text and f"@KREUU connect {sid}" in cb.text
+    assert client.get(f"/api/v1/setups/{sid}").json()["status"] == "pending"
     assert client.get("/connect/doesnotexist").status_code == 404
 
 

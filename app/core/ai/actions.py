@@ -50,7 +50,7 @@ _RULES: list[tuple[Action, re.Pattern[str]]] = [
         r"\b(this|that|the|my|our|attached)?\s*(doc|document|pdf|file|link|article|page|attachment|slides?|deck|"
         r"spreadsheet|sheet|image|photo|picture|screenshot|website|site|url)\b", re.I)),
     (Action.CATCH_UP, re.compile(
-        r"\b(catch me up|what did i miss|what have i missed|fill me in|i('m| am) back|since i (left|was (away|gone|offline))"
+        r"\b(catch me up|catch[- ]?up|what did i miss|what have i missed|fill me in|i('m| am) back|since i (left|was (away|gone|offline))"
         r"|what('s| has) been happening)\b", re.I)),
     (Action.RECAP, re.compile(
         r"\b(summar(ise|ize|y)|recap|tl;?dr|what happened|highlights?|digest)\b.*\b(today|yesterday|this week|last week|"

@@ -16,11 +16,15 @@ def private_channel_id(channel) -> str:
     guild = getattr(channel, "guild", None)
     if guild is None:
         return ""
-    base = getattr(channel, "parent", None) or channel          # threads follow their channel
+    # A private thread is private even inside a public channel: only the people added can read it.
+    if "private_thread" in str(getattr(channel, "type", "")):
+        return str(channel.id)
+    base = getattr(channel, "parent", None) or channel          # public threads follow their channel
     try:
         return "" if base.permissions_for(guild.default_role).view_channel else str(base.id)
     except Exception:
-        return ""
+        # If we can't tell who can read it, treat it as private: sharing by mistake can't be undone.
+        return str(getattr(base, "id", "") or getattr(channel, "id", "unknown"))
 
 
 def is_admin(member) -> bool:
@@ -84,6 +88,7 @@ async def to_message(message, bot_user, is_our_webhook=lambda _id: False) -> Mes
         ts=int(message.created_at.timestamp()),
         attachments=attachments,
         reply_to_text=reply_to_text,
+        reply_to_id=str(getattr(ref, "message_id", "") or "") if ref is not None else "",
         reply_target=str(message.channel.id),
     )
 

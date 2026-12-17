@@ -59,14 +59,26 @@ class KreuuBot(discord.Client):
                         await channel.send(r["message"])
             except Exception:
                 log.exception("reminder loop")
-            try:   # groups that went quiet with chat not yet checked for decisions
-                for s in await asyncio.to_thread(self.c.engine.sweep_decisions, "discord"):
-                    channel = self.get_channel(int(s["target"])) if s["target"].isdigit() else None
-                    if channel:
-                        await channel.send(s["reply"].text)
-                        self.c.engine.delivered(s["group_key"], s["reply"])
+            try:   # saves by silence, quiet groups' decision checks, proposals that never reached the chat
+                swept = await asyncio.to_thread(self.c.engine.sweep_decisions, "discord")
             except Exception:
                 log.exception("decision sweep")
+                swept = []
+            for s in swept:          # one group's failure never stops the others
+                try:
+                    channel = self.get_channel(int(s["target"])) if s["target"].isdigit() else None
+                    if channel is None:
+                        continue
+                    ids, complete = [], True
+                    for part in chunk(s["reply"].text):
+                        try:
+                            ids.append(str((await channel.send(part)).id))
+                        except discord.HTTPException:
+                            complete = False
+                            break
+                    await asyncio.to_thread(self.c.engine.delivered, s["group_key"], s["reply"], ids, complete)
+                except Exception:
+                    log.exception("posting a sweep result failed for %s", s.get("group_key"))
             await asyncio.sleep(30)
 
     async def read_history(self, channel, days: int = 90, limit: int = 3000) -> dict:
@@ -154,8 +166,9 @@ class KreuuBot(discord.Client):
                                     mention_author=False)
             return
         if reply:
-            if await self.send_reply(message, reply):
-                await asyncio.to_thread(self.c.engine.delivered, msg.group_key, reply)
+            ids, complete = await self.send_reply(message, reply)
+            if ids:
+                await asyncio.to_thread(self.c.engine.delivered, msg.group_key, reply, ids, complete)
             if reply.action == Action.BACKFILL:
                 started = time.time()
                 async with message.channel.typing():
@@ -188,13 +201,16 @@ class KreuuBot(discord.Client):
         except discord.HTTPException:
             return
         ours = message.author.id == self.user.id or self._is_our_webhook(message.webhook_id)
-        if not ours or PROPOSAL_HEAD not in message.content:
+        if not ours:
             return
         name = getattr(member, "display_name", None) or "someone"
+        # Bound by the message id (any part of a long proposal works); the text is only for older messages.
         reply = await asyncio.to_thread(self.c.engine.react_to_proposal, self._key(channel, payload.guild_id), name,
-                                        message.content, emoji in ("✅", "👍"))
+                                        message.content if PROPOSAL_HEAD in message.content else "",
+                                        emoji in ("✅", "👍"), str(payload.message_id), str(payload.user_id))
         if reply:
-            await channel.send(reply.text)
+            for part in chunk(reply.text):
+                await channel.send(part)
 
     async def on_raw_message_edit(self, payload) -> None:
         content = (payload.data or {}).get("content")
@@ -232,8 +248,9 @@ class KreuuBot(discord.Client):
         self._hooks[channel.id] = hook
         return hook
 
-    async def send_reply(self, message: discord.Message, reply: Reply) -> bool:
-        """Post a reply. True if it reached the channel."""
+    async def send_reply(self, message: discord.Message, reply: Reply) -> tuple[list[str], bool]:
+        """Post a reply. Returns (ids of the messages posted, whether every part was posted)."""
+        ids: list[str] = []
         p = personas.get(reply.persona)
         parts = chunk(reply.text)
         public_avatars = self.c.settings.public_base_url.startswith("https://")
@@ -244,24 +261,29 @@ class KreuuBot(discord.Client):
                 first = f"{message.author.mention} {first}"
             try:
                 for i, part in enumerate(parts):
-                    await hook.send(first if i == 0 else part, username=p.display, avatar_url=self.avatar_url(p.key),
-                                    allowed_mentions=discord.AllowedMentions(users=[message.author]))
-                return True
+                    sent = await hook.send(first if i == 0 else part, username=p.display,
+                                           avatar_url=self.avatar_url(p.key), wait=True,
+                                           allowed_mentions=discord.AllowedMentions(users=[message.author]))
+                    ids.append(str(sent.id))
+                return ids, True
             except discord.HTTPException:
                 self._hooks[message.channel.id] = None  # fall back below
+                if ids:
+                    return ids, False
         head = f"{p.emoji} " if p.key != "guide" and reply.action != Action.PANEL else ""
         try:
             if reply.unprompted:
-                await message.channel.send(head + parts[0])
+                ids.append(str((await message.channel.send(head + parts[0])).id))
             else:
                 try:
-                    await message.reply(head + parts[0], mention_author=False)
+                    ids.append(str((await message.reply(head + parts[0], mention_author=False)).id))
                 except discord.HTTPException:   # e.g. no "Read Message History" here: send it plainly
-                    await message.channel.send(f"{message.author.mention} {head}{parts[0]}",
-                                               allowed_mentions=discord.AllowedMentions(users=[message.author]))
+                    ids.append(str((await message.channel.send(
+                        f"{message.author.mention} {head}{parts[0]}",
+                        allowed_mentions=discord.AllowedMentions(users=[message.author]))).id))
             for part in parts[1:]:
-                await message.channel.send(part)
-            return True
+                ids.append(str((await message.channel.send(part)).id))
+            return ids, True
         except discord.Forbidden:
             log.warning("no permission to speak in #%s (%s)", getattr(message.channel, "name", "?"),
                         getattr(message.guild, "name", "DM"))
@@ -272,7 +294,10 @@ class KreuuBot(discord.Client):
                     "Here's my reply:\n\n" + parts[0][:1700])
             except discord.HTTPException:
                 pass
-            return False
+            return ids, False
+        except discord.HTTPException:
+            log.warning("a reply was only partly posted (%d parts)", len(ids))
+            return ids, False
 
 
 def register_commands(bot: KreuuBot) -> None:
@@ -294,11 +319,17 @@ def register_commands(bot: KreuuBot) -> None:
         m = as_message(inter, text)
         reply = await asyncio.to_thread(bot.c.engine.receive, m)
         p = personas.get(reply.persona if reply else "guide")
+        ids, complete = [], True
         for i, part in enumerate(chunk(reply.text if reply else "…")):
-            await inter.followup.send((f"{p.emoji} " if i == 0 and p.key != "guide" else "") + part,
-                                      ephemeral=ephemeral)
+            try:
+                sent = await inter.followup.send((f"{p.emoji} " if i == 0 and p.key != "guide" else "") + part,
+                                                 ephemeral=ephemeral, wait=True)
+                ids.append(str(sent.id))
+            except discord.HTTPException:
+                complete = False
+                break
         if reply and not ephemeral:
-            bot.c.engine.delivered(m.group_key, reply)
+            await asyncio.to_thread(bot.c.engine.delivered, m.group_key, reply, ids, complete)
 
     @tree.command(name="kreuu-help", description="What KREUU can do")
     async def help_cmd(inter: discord.Interaction):

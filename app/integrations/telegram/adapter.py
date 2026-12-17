@@ -98,6 +98,7 @@ def to_message(update: dict, bot_username: str = "", token: str = "") -> Message
         replies_to_bot=bool(reply_to.get("is_bot")) and (not bot_username or reply_to.get("username") == bot_username),
         is_direct=chat.get("type") == "private", ts=int(m.get("date") or now()),
         attachments=attachments, reply_to_text=reply_text,
+        reply_to_id=str(replied.get("message_id") or "") if replied else "",
         reply_target=str(chat["id"]),
     )
 
@@ -132,11 +133,17 @@ def send_due_reminders(container) -> int:
     for r in container.engine.due_reminders("telegram"):
         _send(token, int(r["target"]), r["message"])
         sent += 1
-    for s in container.engine.sweep_decisions("telegram"):   # chat that went quiet, not yet checked for decisions
-        ids = _send(token, int(s["target"]), _render(s["reply"]), rich=True)
-        if ids:
-            _remember_proposal(int(s["target"]), ids, s["reply"].text)
-            container.engine.delivered(s["group_key"], s["reply"])
+    try:
+        swept = container.engine.sweep_decisions("telegram")
+    except Exception:
+        log.exception("decision sweep")
+        swept = []
+    for s in swept:   # saves by silence, quiet groups' checks, proposals that never reached the chat
+        try:
+            ids, complete = _send_all(token, int(s["target"]), _render(s["reply"]), rich=True)
+            container.engine.delivered(s["group_key"], s["reply"], ids, complete)
+        except Exception:
+            log.exception("posting a sweep result failed for %s", s.get("group_key"))
     return sent
 
 
@@ -239,12 +246,13 @@ def handle_update(update: dict, container) -> None:
     reaction = update.get("message_reaction")   # ✅ / ❌ on a proposal (Telegram sends these when KREUU is an admin)
     if reaction and reaction.get("chat"):
         chat_id = reaction["chat"]["id"]
-        text = _proposals.get((chat_id, reaction.get("message_id")))
         emojis = {r.get("emoji") for r in reaction.get("new_reaction") or [] if r.get("type") == "emoji"}
         user = reaction.get("user") or {}
-        if text and emojis & {"👍", "👎", "✅", "❌"} and not user.get("is_bot"):
+        if emojis & {"👍", "👎", "✅", "❌"} and not user.get("is_bot"):
             name = " ".join(x for x in (user.get("first_name"), user.get("last_name")) if x) or "someone"
-            r = container.engine.react_to_proposal(f"telegram:{chat_id}", name, text, bool(emojis & {"👍", "✅"}))
+            # Bound by message id, stored in the database (any part of a long proposal, survives restarts).
+            r = container.engine.react_to_proposal(f"telegram:{chat_id}", name, "", bool(emojis & {"👍", "✅"}),
+                                                   str(reaction.get("message_id")), str(user.get("id", "")))
             if r:
                 _send(token, chat_id, _render(r), rich=True)
         return
@@ -261,19 +269,16 @@ def handle_update(update: dict, container) -> None:
         return
     m = START.match(msg.text.strip())
     if m:
+        if m.group(1) and not msg.is_direct:
+            msg.is_admin = _is_group_admin(token, int(msg.group_id), msg.author_id)
         _handle_start(container, msg, m.group(1))
         return
     if msg.is_direct is False and not container.engine.is_called(msg) and msg.attachments and not msg.text:
         container.engine.receive(msg)  # remember shared files quietly
         return
     chat_id, mid = int(msg.group_id), int(msg.message_id.rsplit("-", 1)[-1])
-    if not msg.is_direct and re.search(r"\b(forget|wipe|delete|erase|clear)\b", msg.text, re.I):
-        try:   # wiping a group's memory needs a group admin
-            status = (_call(token, "getChatMember", {"chat_id": chat_id, "user_id": int(msg.author_id)})
-                      .get("result") or {}).get("status")
-            msg.is_admin = status in ("creator", "administrator")
-        except Exception:
-            msg.is_admin = False
+    if not msg.is_direct and re.search(r"\b(forget|wipe|delete|erase|clear|connect)\b", msg.text, re.I):
+        msg.is_admin = _is_group_admin(token, chat_id, msg.author_id)   # wiping or linking a group: admins only
     elif msg.is_direct:
         msg.is_admin = True
     stop = None
@@ -289,10 +294,9 @@ def handle_update(update: dict, container) -> None:
         if stop:
             stop.set()
     if reply:
-        ids = _send(token, chat_id, _render(reply), reply_to=mid, rich=True)
+        ids, complete = _send_all(token, chat_id, _render(reply), reply_to=mid, rich=True)
         if ids:
-            _remember_proposal(chat_id, ids, reply.text)
-            container.engine.delivered(msg.group_key, reply)
+            container.engine.delivered(msg.group_key, reply, ids, complete)
 
 
 def _handle_start(container, msg: Message, code: str | None) -> None:
@@ -301,6 +305,10 @@ def _handle_start(container, msg: Message, code: str | None) -> None:
     if not code:
         _send(token, int(msg.group_id), "Hi! I'm KREUU 👋 Add me to a group and mention @KREUU. "
                                         "Set me up at kreuu.org for your own personality and settings.")
+        return
+    if not msg.is_direct and not msg.is_admin:
+        _send(token, int(msg.group_id), "Only a group admin can link this group to a KREUU setup. Ask an admin to "
+                                        "send the /start link from your kreuu.org dashboard.")
         return
     title = ((container.store.get_setup(code) or {}).get("data") or {}).get("group_name", "")
     try:
@@ -387,6 +395,22 @@ def _pieces(text: str, limit: int = 3800) -> list[str]:
     return parts + [text] if text else parts
 
 
+def _is_group_admin(token: str, chat_id: int, user_id: str) -> bool:
+    try:
+        status = (_call(token, "getChatMember", {"chat_id": chat_id, "user_id": int(user_id)})
+                  .get("result") or {}).get("status")
+        return status in ("creator", "administrator")
+    except Exception:
+        return False
+
+
+def _send_all(token: str, chat_id: int, text: str, reply_to: int | None = None,
+              rich: bool = False) -> tuple[list[str], bool]:
+    """Send every piece. Returns (ids of what was delivered, whether ALL pieces were)."""
+    ids = _send(token, chat_id, text, reply_to=reply_to, rich=rich)
+    return [str(i) for i in ids if i], len([i for i in ids if i]) == len(_pieces(text))
+
+
 def _send(token: str, chat_id: int, text: str, reply_to: int | None = None, rich: bool = False) -> list[int]:
     """Send a message (in pieces if long). Returns the Telegram ids of what was delivered."""
     sent: list[int] = []
@@ -410,17 +434,6 @@ def _send(token: str, chat_id: int, text: str, reply_to: int | None = None, rich
                 log.exception("telegram send failed")
                 break
     return sent
-
-
-_proposals: "OrderedDict[tuple[int, int], str]" = OrderedDict()   # (chat, message) -> proposal text, for ✅ reactions
-
-
-def _remember_proposal(chat_id: int, ids: list[int], text: str) -> None:
-    from app.core.ai.engine import PROPOSAL_HEAD
-    if PROPOSAL_HEAD in text and ids:
-        _proposals[(chat_id, ids[0])] = text
-        while len(_proposals) > 500:
-            _proposals.popitem(last=False)
 
 
 if __name__ == "__main__":  # manual re-run of the automatic setup

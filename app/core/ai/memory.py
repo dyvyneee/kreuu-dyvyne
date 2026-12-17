@@ -109,10 +109,12 @@ class LongMemory:
         return {"messages": self.store.count_messages(group_key), "digests": len(self.store.digests(group_key))}
 
     # ------------------------------------------------------------ recaps
-    def recap(self, group_key: str, start_ts: int, end_ts: int, who: str, tz: str, words: int = 160) -> str | None:
+    def recap(self, group_key: str, start_ts: int, end_ts: int, who: str, tz: str, words: int = 160,
+              record: str = "") -> str | None:
         """Summary of any time range, even thousands of messages (map-reduce)."""
         msgs = self.store.messages_between(group_key, start_ts, end_ts, limit=20000)
-        msgs = [m for m in msgs if not (m.is_bot and m.text.startswith(("Sounds like a decision", "📝 Noted")))]
+        msgs = [m for m in msgs if not (m.is_bot and m.text.startswith(("Sounds like a decision", "📝 Noted",
+                                                                         "📝 Sounds like the group agreed")))]
         if not msgs:
             digests = [d for d in self.store.digests(group_key) if d["end"] >= start_ts and d["start"] <= end_ts]
             if not digests:
@@ -133,6 +135,11 @@ class LongMemory:
                 notes = "\n\n".join(self.complete(DIGEST_PROMPT, f"<chat>\n{c}\n</chat>", 500, True) for c in chunks[:12])
         system = RANGE_PROMPT.format(who=who, words=words)
         span = f"Period: {_stamp(start_ts, tz)} to {_stamp(end_ts, tz)} ({len(msgs)} messages)."
+        if record:
+            system += ("\n\nThe group's official decision record is in <decision_record>. Only items there WITHOUT "
+                       "‘waiting for ✅’ are decided. Describe anything else as discussed or proposed, never as "
+                       "confirmed, agreed, decided or changed, even if someone in the chat said so.")
+            span += f"\n<decision_record>\n{record or '(empty)'}\n</decision_record>"
         return self.complete(system, f"{span}\n<chat>\n{notes}\n</chat>", 900, False)
 
 

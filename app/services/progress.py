@@ -19,7 +19,6 @@ def build(store, group_key: str, name: str = "") -> dict:
     """Everything the report shows, as plain data (also what the dashboard receives)."""
     s = store.get_settings(group_key)
     tz = s.timezone or "Africa/Lagos"
-    store.confirm_decisions(group_key, older_than=int(time.time()) - 6 * 3600)   # nobody objected: saved
     all_d = store.decisions(group_key, include_inactive=True)
     active = [d for d in all_d if d.active]
     replaced = [d for d in all_d if not d.active]

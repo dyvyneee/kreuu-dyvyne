@@ -247,11 +247,15 @@ def _mock_decisions(user: str) -> list[dict]:
             continue
         d = m.group(1).strip().rstrip(".!")
         d = d[:1].upper() + d[1:]
-        if d.lower() in record or any(d == o["decision"] for o in out):
+        if any(d == o["decision"] for o in out):
             continue
-        other = next((ln for ln, nm, _ in lines[idx + 1:] if nm != name and nm != "KREUU"), None) \
-            or next((ln for ln, nm, _ in reversed(lines[:idx]) if nm != name and nm != "KREUU"), None)
-        out.append({"decision": d, "evidence": [n] + ([other] if other else []), "replaces": 0})
+        accept = next((ln for ln, nm, tx in lines[idx + 1:] if nm not in (name, "KREUU")
+                       and re.search(r"\b(ok|okay|deal|agreed?|fine|sure|yes|yeah|works|sounds good|confirmed)\b|👍|✅",
+                                     tx, re.I)), None)
+        rec_line = next((ln for ln in record.splitlines() if d.lower() in ln), "")
+        if rec_line and ("waiting" not in rec_line or not accept):
+            continue                       # already recorded (a waiting one is repeated only for a new agreement)
+        out.append({"decision": d, "proposal": [n], "acceptance": [accept] if accept else [], "replaces": 0})
     return out
 
 

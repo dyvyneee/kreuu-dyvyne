@@ -110,14 +110,18 @@ def test_forget_everything_needs_an_admin_and_a_typed_confirmation(engine, store
     assert "confirm wipe" in r.text and store.decisions("discord:g1")             # nothing deleted yet
     r = say(engine, "Bayo", "@KREUU confirm wipe", ts=1030)                         # someone else can't confirm
     assert "someone else" in r.text and store.decisions("discord:g1")
+    r = say(engine, "Amara", "@KREUU confirm wipe please", ts=1035, is_admin=True)   # not the exact phrase
+    assert r is None or "Wiping" not in r.text
     r = say(engine, "Amara", "@KREUU confirm wipe", ts=1040, is_admin=True)
-    assert "Amara wiped my memory" in r.text and "launch on Friday" in r.text     # a last copy is posted
+    assert "Wiping my memory" in r.text and "launch on Friday" in r.text           # a last copy is posted
     assert store.decisions("discord:g1") == [] and store.recent_messages("discord:g1") == []
 
 
 def test_removing_one_decision_can_be_undone(engine, store):
     say(engine, "Amara", "@KREUU decision: launch on Friday", ts=1000)
-    r = say(engine, "Bayo", "@KREUU forget that decision", ts=1010)
+    r = say(engine, "Bayo", "@KREUU forget that decision", ts=1010)                # which one? nothing changes
+    assert "Which one?" in r.text and store.decisions("discord:g1")
+    r = say(engine, "Bayo", "@KREUU forget decision 1", ts=1015)
     assert "Removed from the record by Bayo" in r.text and store.decisions("discord:g1") == []
     assert "Back in the record" in say(engine, "Amara", "@KREUU undo", ts=1020).text
     assert store.decisions("discord:g1")[0].text == "launch on Friday"

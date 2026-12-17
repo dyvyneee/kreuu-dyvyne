@@ -234,6 +234,10 @@ class WebsiteService:
         """Discord redirect after 'Add to server'. With a client secret we ask Discord which
         server it really was and who added it, instead of trusting the URL."""
         guild_name, installer = "", None
+        if not (code and self.settings.discord_client_secret):
+            # Without the code exchange, the server id in the address could be anyone's: never trust it.
+            raise FormError("KREUU joined, but this link can't prove which server it was. A server admin can finish "
+                            "by typing “@KREUU connect” and your setup code in any channel.")
         if code and self.settings.discord_client_secret:
             token = self._exchange_discord_code(code)
             guild = token.get("guild") or {}

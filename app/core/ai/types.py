@@ -4,8 +4,10 @@ Every adapter (Discord, Telegram, Slack, KREUU Messenger, the web dashboard)
 turns its own events into these shapes, so the engine never needs to know
 which app a message came from.
 """
+
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -74,6 +76,7 @@ class Message:
     ts: int = field(default_factory=now)
     attachments: list[Attachment] = field(default_factory=list)
     reply_to_text: str = ""  # text of the message this one replies to ("read this ↑")
+    reply_to_id: str = ""    # platform id of the message this one replies to
     reply_target: str = ""   # where to post later (e.g. Discord channel id) for reminders
 
     @property
@@ -97,7 +100,15 @@ class Decision:
     replaces_id: str = ""       # the decision this one changes; that one stays in force until this is confirmed
     confirmed_by: str = ""      # who confirmed it ("silence" = nobody objected after it was shown)
     shown_ts: int = 0           # when the group was actually shown the proposal (0 = never)
-    evidence: str = ""          # ids of the messages that show it was proposed and accepted
+    evidence: str = ""          # JSON list: [{"id", "author_id", "author", "role": "proposal"|"acceptance"}]
+    agreed_ts: int = 0          # when the agreement happened in the chat (not when KREUU noticed it)
+    consensus: bool = True      # two different people agreed: only then may silence save it
+    confirm_kind: str = ""      # person | silence | scribe | explicit
+    confirmer_id: str = ""
+    confirmed_ts: int = 0
+    confirm_msg_id: str = ""
+    retired_by: str = ""
+    retired_reason: str = ""    # replaced | superseded | rejected | rejected_late | removed | expired
 
 
 @dataclass
@@ -138,3 +149,10 @@ class Reply:
     persona: str = "guide"
     unprompted: bool = False
     proposal_ids: list[str] = field(default_factory=list)   # decisions this message asks the group to confirm
+    after_delivery: str = ""   # "wipe": delete the group's memory only once this message was really posted
+
+
+def norm_key(text: str) -> str:
+    """Comparable form of a decision: lowercase words, no punctuation or filler. Same key = same decision."""
+    words = re.findall(r"[a-z0-9$€£₦]+", (text or "").lower())
+    return " ".join(w for w in words if w not in {"the", "a", "an", "is", "will", "be", "we", "to", "of", "and"})[:200]
