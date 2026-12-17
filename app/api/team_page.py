@@ -4,8 +4,7 @@ Served only on KREUU_ADMIN_HOST (e.g. admin.kreuu.org) when that's set. Team mem
 with a 6-digit code sent to an email on KREUU_ADMIN_EMAILS. Every action is logged.
 """
 
-FONTS = ('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/unbounded/index.css">'
-         '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist/index.css">')
+FONTS = '<link rel="stylesheet" href="/vendor/fonts.css">'
 
 TEAM_HTML = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">

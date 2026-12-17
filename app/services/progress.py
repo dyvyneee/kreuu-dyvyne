@@ -76,8 +76,7 @@ def to_page(p: dict) -> str:
     md = e(to_markdown(p))
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>{e(p['name'])}: decisions &amp; progress · KREUU</title>
-<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/unbounded/index.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist/index.css">
+<link rel="icon" href="/favicon.ico"><link rel="stylesheet" href="/vendor/fonts.css">
 <style>*{{box-sizing:border-box}}body{{margin:0;background:#F4FBEA;color:#17162F;font:16px/1.55 'Geist Variable',system-ui,sans-serif}}
 main{{max-width:760px;margin:0 auto;padding:40px 20px 80px}}h1{{font:600 clamp(1.6rem,5vw,2.4rem)/1.1 'Unbounded Variable',sans-serif;letter-spacing:-.03em;margin:0 0 6px}}
 .meta{{color:#5E6656;margin:0 0 26px}}section{{background:#fff;border-radius:20px;padding:22px 24px;margin:0 0 16px;box-shadow:0 0 0 1px #E3EBD8}}

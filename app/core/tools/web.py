@@ -14,11 +14,13 @@ Search providers, best first (set in .env):
 from __future__ import annotations
 
 import html
+import http.client
 import ipaddress
 import json
 import os
 import re
 import socket
+import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -70,28 +72,68 @@ def find_urls(text: str) -> list[str]:
 
 
 # ------------------------------------------------------------------ safe fetching
+def _safe_ip(host: str, port: int) -> str:
+    """Resolve a host and refuse it if ANY address is private, local or otherwise internal."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise WebError(f"I couldn't find the website {host}.") from exc
+    ips = []
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if getattr(ip, "ipv4_mapped", None):
+            ip = ip.ipv4_mapped
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast \
+                or ip.is_unspecified or not ip.is_global:
+            raise WebError("That link points to a private network address, so I won't open it.")
+        ips.append(str(ip))
+    if not ips:
+        raise WebError(f"I couldn't find the website {host}.")
+    return ips[0]
+
+
 def _check_host(url: str) -> None:
     parts = urllib.parse.urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise WebError("Only http and https links can be opened.")
-    try:
-        infos = socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
-    except socket.gaierror as exc:
-        raise WebError(f"I couldn't find the website {parts.hostname}.") from exc
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast \
-                or ip.is_unspecified:
-            raise WebError("That link points to a private network address, so I won't open it.")
+    _safe_ip(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
+
+
+class _PinnedHTTP(http.client.HTTPConnection):
+    """Connects to the address that was checked, not to a second DNS answer (no DNS-rebinding window)."""
+    def connect(self):
+        if getattr(self, "_tunnel_host", None):      # going through a configured proxy: it resolves the host
+            return super().connect()
+        self.sock = socket.create_connection((_safe_ip(self.host, self.port), self.port), self.timeout)
+
+
+class _PinnedHTTPS(http.client.HTTPSConnection):
+    def connect(self):
+        if getattr(self, "_tunnel_host", None):
+            return super().connect()
+        sock = socket.create_connection((_safe_ip(self.host, self.port), self.port), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)   # certificate still checked
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_PinnedHTTP, req)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPS, req, context=ssl.create_default_context())
 
 
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    max_redirections = 5
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         _check_host(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-_opener = urllib.request.build_opener(_SafeRedirect())
+_opener = urllib.request.build_opener(_PinnedHTTPHandler(), _PinnedHTTPSHandler(), _SafeRedirect())
 
 
 def fetch(url: str, timeout: float = 15, max_bytes: int = MAX_BYTES, headers: dict | None = None,

@@ -4,8 +4,7 @@ from __future__ import annotations
 import html
 import json
 
-FONTS = ('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/unbounded/index.css">'
-         '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist/index.css">')
+FONTS = '<link rel="stylesheet" href="/vendor/fonts.css">'
 
 BASE_CSS = """
 :root{--night:#100F2A;--ink:#F3F0FF;--muted:#A9A5D6;--lime:#B8F34A;--card:rgba(255,255,255,.06);
@@ -97,7 +96,7 @@ small{{color:var(--muted);font-size:.82rem}}
 </section>
 <p style="text-align:center;margin-top:18px"><small>Your group's memory stays inside your group. <a href="https://kreuu.org/#/privacy">Privacy</a></small></p>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="/vendor/qrcode-1.0.0.min.js"></script>
 <script>
 const V={v};
 {STARS_JS}

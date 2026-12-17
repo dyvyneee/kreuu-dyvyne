@@ -51,7 +51,23 @@ async def body(request: Request) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def client_ip(request: Request) -> str:
+    """The visitor's real address, for rate limits. Railway's proxy APPENDS the address it saw to
+    X-Forwarded-For, so only the LAST entry is trustworthy: anything before it was typed by the visitor.
+    (Cloudflare is DNS-only for kreuu.org, so a CF-Connecting-IP header is also just visitor input.)"""
+    xff = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    return (xff[-1] if xff else "") or (request.client.host if request.client else "") or "anon"
+
+
+def legacy_accounts(c: Container) -> None:
+    """The old password accounts never verified an email and gave unlimited AI answers. Off unless
+    KREUU_LEGACY_ACCOUNTS=1 (nothing on the website uses them)."""
+    if not c.settings.legacy_accounts:
+        raise AuthError("This sign-in has been retired. Sign in at kreuu.org with a code sent to your email.", 410)
+
+
 def current_user(authorization: str = Header(default=""), c: Container = Depends(get_container)) -> dict:
+    legacy_accounts(c)
     token = authorization.removeprefix("Bearer ").strip()
     return c.auth.user_from_token(token)  # raises AuthError -> 401 via handler in main.py
 
@@ -142,8 +158,7 @@ def storage_state(c: Container) -> str:
 @router.post("/api/v1/support")
 async def support(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
-    visitor = (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
-               or (request.client.host if request.client else "anon")).strip()
+    visitor = client_ip(request)
     try:
         return c.support.reply(d.get("messages") or [], visitor, str(d.get("email", ""))[:200], str(d.get("name", ""))[:80])
     except ValueError as e:
@@ -266,8 +281,7 @@ async def account_signout(request: Request, c: Container = Depends(get_container
 
 # ---------------------------------------------------------------- people's dashboard (private links)
 def _visitor(request: Request) -> str:
-    return (request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for", "").split(",")[0]
-            or (request.client.host if request.client else "anon")).strip()
+    return client_ip(request)
 
 
 @router.post("/api/v1/manage/view")
@@ -596,12 +610,14 @@ def avatar(name: str):
 # ---------------------------------------------------------------- auth + dashboard
 @router.post("/auth/register", status_code=201)
 async def register(request: Request, c: Container = Depends(get_container)):
+    legacy_accounts(c)
     d = await body(request)
     return c.auth.register(d.get("email", ""), d.get("password", ""), d.get("name", ""))
 
 
 @router.post("/auth/login")
 async def login(request: Request, c: Container = Depends(get_container)):
+    legacy_accounts(c)
     d = await body(request)
     return c.auth.login(d.get("email", ""), d.get("password", ""))
 
@@ -714,6 +730,22 @@ def _safe_handle(fn, update, c):
 ASSETS = Path(__file__).resolve().parents[2] / "frontend" / "assets"
 PUBLIC_FILES = {"og.png": "image/png", "icon-512.png": "image/png", "icon-192.png": "image/png",
                 "apple-touch-icon.png": "image/png", "favicon-32.png": "image/png", "favicon.ico": "image/x-icon"}
+
+
+VENDOR = ASSETS / "vendor"
+VENDOR_TYPES = {".css": "text/css", ".js": "application/javascript", ".woff2": "font/woff2", ".txt": "text/plain"}
+
+
+@router.get("/vendor/{name}", include_in_schema=False)
+def vendor_file(name: str):
+    """Fonts and libraries served from kreuu.org itself: no third party sees our visitors, and nobody else's
+    server can change the code our pages run."""
+    path = VENDOR / name
+    kind = VENDOR_TYPES.get(Path(name).suffix)
+    if not kind or "/" in name or ".." in name or not path.is_file():
+        return err("Not found.", 404)
+    return FileResponse(path, media_type=kind, headers={"cache-control": "public, max-age=31536000, immutable",
+                                                         "access-control-allow-origin": "*"})
 
 
 @router.get("/{name}", include_in_schema=False)

@@ -82,7 +82,8 @@ class Settings:
     jwt_ttl_minutes: int = 60 * 24 * 7
 
     # Website / CORS
-    cors_origins: tuple[str, ...] = ("*",)
+    cors_origins: tuple[str, ...] = ()   # empty = only our own addresses (see main.py)
+    legacy_accounts: bool = False       # the old unverified password accounts (/auth/*, /assistant/*)
     contact_email: str = "hello@kreuu.org"
     public_base_url: str = "http://localhost:8000"
 
@@ -137,7 +138,7 @@ def load_settings() -> Settings:
     provider = _env("KREUU_AI_PROVIDER", "")
     if not provider:
         provider = "anthropic" if _env("ANTHROPIC_API_KEY") else ("openai" if _env("OPENAI_API_KEY") else "mock")
-    origins = tuple(o.strip() for o in _env("KREUU_CORS_ORIGINS", "*").split(",") if o.strip())
+    origins = tuple(o.strip() for o in _env("KREUU_CORS_ORIGINS", "").split(",") if o.strip() and o.strip() != "*")
     return Settings(
         ai_provider=provider,
         ai_model=_env("KREUU_AI_MODEL", "claude-sonnet-5-5" if provider == "anthropic" else "gpt-4o-mini"),
@@ -152,7 +153,8 @@ def load_settings() -> Settings:
         database_url=_env("DATABASE_URL", "sqlite:///kreuu.db"),
         jwt_secret=_env("KREUU_JWT_SECRET", "change-me"),
         jwt_ttl_minutes=int(_env("KREUU_JWT_TTL_MINUTES", str(60 * 24 * 7))),
-        cors_origins=origins or ("*",),
+        cors_origins=origins,
+        legacy_accounts=_env("KREUU_LEGACY_ACCOUNTS", "") in ("1", "true", "yes"),
         contact_email=_env("KREUU_CONTACT_EMAIL", "hello@kreuu.org"),
         admin_key=_env("KREUU_ADMIN_KEY"),
         admin_emails=tuple(e.strip().lower() for e in _env("KREUU_ADMIN_EMAILS", "hello@kreuu.org").split(",")

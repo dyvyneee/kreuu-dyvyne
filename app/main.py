@@ -16,8 +16,33 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 container = get_container()
 app = FastAPI(title="KREUU API", version="0.1.0",
               description="KREUU Core: the AI teammate for group chats.")
-app.add_middleware(CORSMiddleware, allow_origins=list(container.settings.cors_origins),
-                   allow_methods=["GET", "POST", "PATCH", "OPTIONS"], allow_headers=["*"])
+_own = {container.settings.public_base_url.rstrip("/"), "https://kreuu.org", "https://www.kreuu.org",
+        "https://kreuu-dyvyne-production.up.railway.app"}
+if container.settings.admin_host:
+    _own.add("https://" + container.settings.admin_host)
+app.add_middleware(CORSMiddleware, allow_origins=sorted(set(container.settings.cors_origins) | _own),
+                   allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+                   allow_headers=["authorization", "content-type", "x-admin-key"])
+
+# Pages run only our own code: scripts, fonts and styles come from kreuu.org itself (inline is allowed because
+# the site is one self-contained page). Nobody can frame the site, and browsers are told to always use HTTPS.
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self'; media-src 'self' blob: https:; "
+       "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
+SECURITY_HEADERS = {"content-security-policy": CSP, "x-content-type-options": "nosniff",
+                    "x-frame-options": "DENY", "referrer-policy": "strict-origin-when-cross-origin",
+                    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+                    "cross-origin-opener-policy": "same-origin"}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    if container.settings.public_base_url.startswith("https://"):
+        response.headers.setdefault("strict-transport-security", "max-age=31536000; includeSubDomains")
+    return response
 
 
 @app.exception_handler(AuthError)
