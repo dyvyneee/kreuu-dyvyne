@@ -22,7 +22,7 @@ def client(monkeypatch, tmp_path):
     return TestClient(app.main.app)
 
 
-SETUP = {"name": "D", "email": "d@x.co", "app": "discord", "group_name": "Crew", "persona": "warm",
+SETUP = {"adult": True, "members_13": True, "name": "D", "email": "d@x.co", "app": "discord", "group_name": "Crew", "persona": "warm",
          "speak": "smart", "helps": ["summarise"], "memory": True}
 
 

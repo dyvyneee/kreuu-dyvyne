@@ -40,3 +40,16 @@ def test_the_connection_uses_the_checked_address_not_a_second_lookup(monkeypatch
     conn = web._PinnedHTTP("rebind.example", 80, timeout=1)
     with pytest.raises(web.WebError):                     # second answer flips to localhost: refused at connect
         conn.connect()
+
+
+def test_the_one_time_discord_clean_up_keeps_decisions_and_runs_once():
+    from app.core.ai.types import Decision, Message
+    from app.core.store.sql import SQLStore
+    s = SQLStore("sqlite:///:memory:")
+    s.add_message(Message(platform="discord", group_id="9", author_id="a", author_name="A", text="maybe private"))
+    s.add_message(Message(platform="discord", group_id="9", channel_id="5", author_id="a", author_name="A", text="x"))
+    s.add_decision(Decision(group_key="discord:9", text="Launch Friday"))
+    assert s.purge_mixed_discord_memory() == 1
+    assert not s.recent_messages("discord:9") and s.recent_messages("discord:9#5") and s.decisions("discord:9")
+    s.add_message(Message(platform="discord", group_id="9", author_id="a", author_name="A", text="new"))
+    assert s.purge_mixed_discord_memory() == 0 and s.recent_messages("discord:9")

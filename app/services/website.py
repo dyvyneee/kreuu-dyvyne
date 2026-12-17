@@ -119,6 +119,10 @@ class WebsiteService:
                  "group_type": _clean(data.get("group_type"), 40), "persona": persona,
                  "speak": _clean(data.get("speak"), 30) or "smart", "helps": helps,
                  "memory": data.get("memory") is not False, "app": app}
+        if data.get("adult") is True:            # what the person confirmed, and when (kept as a record)
+            clean["adult_confirmed_at"] = int(time.time())
+        if data.get("members_13") is True:
+            clean["members_13_confirmed_at"] = int(time.time())
         setup_id = self.store.create_setup(clean, platform=app)
         self._tell("setup", {"email": email, "group": group, "app": app, "personality": clean["persona"],
                              "name": clean["name"], "setup_code": setup_id})

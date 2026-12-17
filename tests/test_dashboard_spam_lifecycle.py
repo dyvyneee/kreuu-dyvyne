@@ -93,17 +93,17 @@ def signin(client, monkeypatch, email="ada@x.co"):
     monkeypatch.setattr(type(c.notifier), "email_on", property(lambda self: True))
     monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: box.append((to, subj, body)) or True)
     monkeypatch.setattr(c.notifier, "_deliver", lambda *a, **k: None)
-    assert client.post("/api/v1/account/code", json={"email": email}).status_code == 200
+    assert client.post("/api/v1/account/code", json={"email": email, "adult": True}).status_code == 200
     code = [m for m in box if m[0] == email.strip().lower()][-1][1].split()[0]
     token = client.post("/api/v1/account/verify", json={"email": email, "code": code}).json()["token"]
     return {"authorization": f"Bearer {token}"}, box
 
 
 def test_setup_needs_a_verified_email_and_belongs_to_it(client, monkeypatch):
-    r = client.post("/api/v1/setups", json={"email": "ada@x.co", "app": "discord", "group_name": "Crew"})
+    r = client.post("/api/v1/setups", json={"adult": True, "members_13": True, "email": "ada@x.co", "app": "discord", "group_name": "Crew"})
     assert r.status_code == 401 and r.json()["needs_verification"]
     h, _ = signin(client, monkeypatch, "Ada@X.co")
-    d = client.post("/api/v1/setups", headers=h, json={"email": "someone-else@x.co", "app": "discord",
+    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_13": True, "email": "someone-else@x.co", "app": "discord",
                                                        "group_name": "Crew"}).json()
     me = client.post("/api/v1/account/me", headers=h).json()
     assert me["email"] == "ada@x.co" and [g["group_name"] for g in me["groups"]] == ["Crew"]
@@ -119,7 +119,7 @@ def test_sign_in_codes_are_single_use_limited_and_expire(client, monkeypatch):
     box = []
     monkeypatch.setattr(type(c.notifier), "email_on", property(lambda self: True))
     monkeypatch.setattr(c.notifier, "mail_person", lambda to, subj, body, background=True: box.append(subj) or True)
-    client.post("/api/v1/account/code", json={"email": "bo@x.co"})
+    client.post("/api/v1/account/code", json={"email": "bo@x.co", "adult": True})
     code = box[-1].split()[0]
     assert len(code) == 6 and code.isdigit()
     wrong = "000000" if code != "000000" else "111111"
@@ -127,11 +127,11 @@ def test_sign_in_codes_are_single_use_limited_and_expire(client, monkeypatch):
         assert client.post("/api/v1/account/verify", json={"email": "bo@x.co", "code": wrong}).status_code == 422
     r = client.post("/api/v1/account/verify", json={"email": "bo@x.co", "code": code})
     assert r.status_code == 422 and "Too many" in r.json()["error"]
-    client.post("/api/v1/account/code", json={"email": "bo@x.co"})
+    client.post("/api/v1/account/code", json={"email": "bo@x.co", "adult": True})
     code = box[-1].split()[0]
     assert client.post("/api/v1/account/verify", json={"email": "bo@x.co", "code": code[:3] + " " + code[3:]}).status_code == 200
     assert client.post("/api/v1/account/verify", json={"email": "bo@x.co", "code": code}).status_code == 422  # used
-    client.post("/api/v1/account/code", json={"email": "bo@x.co"})
+    client.post("/api/v1/account/code", json={"email": "bo@x.co", "adult": True})
     code = box[-1].split()[0]
     import app.services.accounts as a
     monkeypatch.setattr(a.time, "time", lambda: 10 ** 11)
@@ -143,7 +143,7 @@ def test_dashboard_change_settings_and_see_who_added_kreuu(client, monkeypatch):
     from app.core.container import get_container
     c = get_container()
     h, box = signin(client, monkeypatch)
-    d = client.post("/api/v1/setups", headers=h, json={"app": "telegram", "group_name": "Crew", "persona": "guide"}).json()
+    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_13": True, "app": "telegram", "group_name": "Crew", "persona": "guide"}).json()
     sid = d["setup_id"]
     assert client.post("/api/v1/account/me", headers=h).json()["groups"][0]["status"] == "pending"
 
@@ -168,7 +168,9 @@ def test_dashboard_change_settings_and_see_who_added_kreuu(client, monkeypatch):
     assert client.post(f"/api/v1/account/groups/{sid}", headers=h2, json={"changes": {"persona": "hype"}}).status_code == 422
 
     c.store.add_message(Message(platform="telegram", group_id="-55", author_id="a", author_name="A", text="hi"))
-    assert client.post(f"/api/v1/account/groups/{sid}/forget", headers=h).json()["cleared"]["messages"] == 1
+    assert client.post(f"/api/v1/account/groups/{sid}/forget", headers=h).status_code == 422   # needs "CLEAR"
+    out = client.post(f"/api/v1/account/groups/{sid}/forget", headers=h, json={"confirm": "clear"}).json()
+    assert out["cleared"]["messages"] == 1 and "record" in out                                    # a copy comes back
     c.lifecycle.removed("telegram:-55")
     g = client.post("/api/v1/account/me", headers=h).json()["groups"][0]
     assert g["status"] == "removed" and g["delete_after"] > time.time() + 29 * 86400
@@ -180,9 +182,9 @@ def test_a_group_belongs_to_one_account(client, monkeypatch):
     c = get_container()
     h1, _ = signin(client, monkeypatch, "ada@x.co")
     h2, _ = signin(client, monkeypatch, "eve@x.co")
-    a = client.post("/api/v1/setups", headers=h1, json={"app": "discord", "group_name": "Crew"}).json()["setup_id"]
-    e = client.post("/api/v1/setups", headers=h2, json={"app": "discord", "group_name": "Mine now"}).json()["setup_id"]
-    a2 = client.post("/api/v1/setups", headers=h1, json={"app": "discord", "group_name": "Crew v2"}).json()["setup_id"]
+    a = client.post("/api/v1/setups", headers=h1, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Crew"}).json()["setup_id"]
+    e = client.post("/api/v1/setups", headers=h2, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Mine now"}).json()["setup_id"]
+    a2 = client.post("/api/v1/setups", headers=h1, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Crew v2"}).json()["setup_id"]
     c.website.connect_group(a, "discord:999", "Crew server")
     with pytest.raises(FormError, match="another KREUU account"):
         c.website.connect_group(e, "discord:999", "Crew server")       # Eve can't take over Ada's server
@@ -194,7 +196,7 @@ def test_a_group_belongs_to_one_account(client, monkeypatch):
 
 def test_private_links_still_work(client, monkeypatch):
     h, _ = signin(client, monkeypatch)
-    d = client.post("/api/v1/setups", headers=h, json={"app": "discord", "group_name": "Crew"}).json()
+    d = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_13": True, "app": "discord", "group_name": "Crew"}).json()
     v = client.post("/api/v1/manage/view", json={"keys": [d["manage_key"], "x" * 30]}).json()
     assert v["invalid"] == ["x" * 30] and v["groups"][0]["group_name"] == "Crew"
     assert "ada@x.co" not in str(v)                                    # a link never reveals the email
@@ -222,7 +224,7 @@ def test_export_progress_report_in_chat_and_share_page(client, monkeypatch):
     from app.core.ai.types import ActionItem
     c = get_container()
     h, _ = signin(client, monkeypatch)
-    sid = client.post("/api/v1/setups", headers=h, json={"app": "telegram", "group_name": "Crew"}).json()["setup_id"]
+    sid = client.post("/api/v1/setups", headers=h, json={"adult": True, "members_13": True, "app": "telegram", "group_name": "Crew"}).json()["setup_id"]
     assert client.post(f"/api/v1/account/groups/{sid}/progress", headers=h).json()["ready"] is False
     c.store.complete_setup(sid, "telegram:-77", "Final year crew")
     c.store.add_decision(Decision(group_key="telegram:-77", text="Present on Friday", decided_by="Ada"))

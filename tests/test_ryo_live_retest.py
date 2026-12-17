@@ -194,3 +194,40 @@ def test_the_scan_allowance_cannot_be_overspent():
     store = SQLStore("sqlite:///:memory:")
     assert all(store.take_usage("g|scans", "d", 3) for _ in range(3))
     assert not store.take_usage("g|scans", "d", 3)
+
+
+def test_anyone_can_see_and_delete_what_kreuu_keeps_about_them():
+    store = SQLStore("sqlite:///:memory:")
+    eng = KreuuEngine(store, MockProvider())
+    m = dict(platform="discord", group_id="g1")
+    eng.receive(Message(author_id="ada", author_name="Ada", text="my number is 0803 not for sharing", ts=T0, **m))
+    eng.receive(Message(author_id="bo", author_name="Bola", text="hello all", ts=T0 + 70, **m))
+    r = eng.receive(Message(author_id="ada", author_name="Ada", text="@KREUU what do you have on me?", ts=T0 + 140, **m))
+    assert "2 of your messages" in r.text and "Bola" not in r.text and "0803" not in r.text
+    r = eng.receive(Message(author_id="ada", author_name="Ada", text="@KREUU forget me", ts=T0 + 210, **m))
+    assert "deleted" in r.text
+    left = store.recent_messages(KEY, 20)
+    assert all(x.author_id != "ada" for x in left if not x.is_bot) and any(x.author_name == "Bola" for x in left)
+    assert not store.search_messages(KEY, "0803")
+
+
+def test_age_rules_on_the_website(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path}/a.db")
+    monkeypatch.setenv("KREUU_AI_PROVIDER", "mock")
+    monkeypatch.setenv("KREUU_REQUIRE_VERIFIED_EMAIL", "0")
+    from app.core import container
+    container.get_container.cache_clear()
+    import importlib
+    import app.main
+    importlib.reload(app.main)
+    from fastapi.testclient import TestClient
+    c = TestClient(app.main.app)
+    r = c.post("/api/v1/account/code", json={"email": "kid@x.co"})
+    assert r.status_code == 422 and "18" in r.json()["error"]
+    base = {"email": "d@x.co", "app": "discord", "group_name": "Crew"}
+    assert c.post("/api/v1/setups", json=base).status_code == 422
+    assert c.post("/api/v1/setups", json={**base, "adult": True}).status_code == 422          # members 13+ too
+    out = c.post("/api/v1/setups", json={**base, "adult": True, "members_13": True})
+    assert out.status_code == 201
+    data = container.get_container().store.get_setup(out.json()["setup_id"])["data"]
+    assert data["adult_confirmed_at"] and data["members_13_confirmed_at"]

@@ -60,6 +60,15 @@ app.include_router(router)
 
 
 @app.on_event("startup")
+async def purge_mixed_discord_memory():
+    """Only if KREUU_PURGE_MIXED_DISCORD_MEMORY=1 is set in Railway; runs once, ever."""
+    import os
+    if os.environ.get("KREUU_PURGE_MIXED_DISCORD_MEMORY") == "1":
+        n = container.store.purge_mixed_discord_memory()
+        logging.getLogger("kreuu.privacy").warning("deleted %d pre-fix server-wide Discord messages", n)
+
+
+@app.on_event("startup")
 async def start_data_sweep():
     """Hourly: delete data of groups KREUU left 30+ days ago, and trim chat older than 90 days."""
     import asyncio

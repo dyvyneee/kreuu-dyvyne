@@ -27,7 +27,7 @@ def client(monkeypatch, tmp_path):
 
 def test_admin_needs_password_and_lists_signups(client):
     client.post("/api/v1/waitlist", json={"email": "ada@x.co", "name": "Ada"})
-    client.post("/api/v1/setups", json={"email": "d@x.co", "app": "discord", "group_name": "Crew", "persona": "padi"})
+    client.post("/api/v1/setups", json={"adult": True, "members_13": True, "email": "d@x.co", "app": "discord", "group_name": "Crew", "persona": "padi"})
     client.post("/api/v1/feedback", json={"message": "Loved the demo!", "rating": "5"})
     assert client.get("/api/v1/admin/summary").status_code == 401
     assert client.get("/api/v1/admin/summary", headers={"x-admin-key": "wrong"}).status_code == 401

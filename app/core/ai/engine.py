@@ -810,7 +810,7 @@ class KreuuEngine:
                            retry_note: str = "") -> list[dict] | None:
         if not batch:
             return []
-        start, upto = batch[0].ts, batch[-1].ts
+        start = batch[0].ts
         before = [m for m in self.store.messages_between(key, start - 1800, start - 1, limit=60)][-40:]
         chat = [m for m in before + batch
                 if not (m.is_bot and m.text.startswith((PROPOSAL_HEAD, "📝 Noted", "Saved to the group",
@@ -1220,6 +1220,17 @@ class KreuuEngine:
     def _forget(self, msg: Message, action: Action, persona: Persona) -> Reply:
         key = msg.group_key
         body = strip_mention(msg.text)
+        if re.search(r"\bwhat (do|did) you (have|know|keep|store|remember) (on|about) me\b", body, re.I):
+            return self._what_i_have(msg, action, persona)
+        if re.search(r"\bforget (about )?me\b|\b(delete|erase|remove) (all )?(of )?my (messages|data|stuff)\b",
+                     body, re.I):
+            n = self.store.forget_person(key, msg.author_id)
+            self.store.bump("forget_me")
+            return Reply(f"Done, {msg.author_name}. I deleted the {n} message{'s' if n != 1 else ''} of yours I had "
+                         "for this group, and any summaries that included them. Decisions the group saved stay in "
+                         "the record, because they belong to everyone; an admin can remove one with "
+                         f"“@{self.bot_name} forget decision 2”. To stop me remembering this group at all, an admin "
+                         "can turn memory off at kreuu.org.", action, persona=persona.key)
         if re.search(r"\b(undo|restore|bring (it |that )?back)\b", body, re.I):
             did = self._last_removed.pop(key, "")
             if not did or not self.store.restore_decision(key, did, msg.author_id, msg.author_name):
@@ -1243,6 +1254,20 @@ class KreuuEngine:
         log.info("decision removed in %s by %s", key, msg.author_name)
         return Reply(f"Removed from the record by {msg.author_name}: “{target.text}”.\n"
                      f"Say “@{self.bot_name} undo” to bring it back.", action, persona=persona.key)
+
+    def _what_i_have(self, msg: Message, action: Action, persona: Persona) -> Reply:
+        s = self.store.person_summary(msg.group_key, msg.author_id)
+        tz = self.store.get_settings(msg.group_key).timezone
+        if not s["messages"]:
+            return Reply(f"I don't have any messages from you in this group, {msg.author_name}.", action,
+                         persona=persona.key)
+        return Reply(f"Here's what I keep about you in this group, {msg.author_name}:\n"
+                     f"• {s['messages']} of your messages, from {_stamp(s['first'], tz)} to {_stamp(s['last'], tz)} "
+                     f"(I keep chat for {self.memory.retention // 86400} days, then only short summaries)\n"
+                     f"• your display name and chat id, so I know who said what\n"
+                     f"• {s['decisions']} saved decision{'s' if s['decisions'] != 1 else ''} that cite something you said\n"
+                     "Nothing from other groups, and nothing outside this chat.\n"
+                     f"Say “@{self.bot_name} forget me” and I'll delete your messages here.", action, persona=persona.key)
 
     def _ask_to_wipe(self, msg: Message, action: Action, persona: Persona) -> Reply:
         """Wiping a group's memory affects everyone, so: admins only, an exact typed confirmation, a copy of the

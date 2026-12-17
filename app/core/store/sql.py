@@ -46,6 +46,8 @@ SCHEMA = [
         group_key TEXT NOT NULL, message_id TEXT NOT NULL, decision_ids TEXT NOT NULL, ts BIGINT NOT NULL,
         PRIMARY KEY (group_key, message_id))""",
     """CREATE TABLE IF NOT EXISTS store_meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS age_checks (email TEXT NOT NULL, kind TEXT NOT NULL, ts BIGINT NOT NULL,
+        PRIMARY KEY (email, kind))""",
     """CREATE TABLE IF NOT EXISTS metrics (
         day TEXT NOT NULL, name TEXT NOT NULL, count BIGINT NOT NULL DEFAULT 0, total_ms BIGINT NOT NULL DEFAULT 0,
         max_ms BIGINT NOT NULL DEFAULT 0, PRIMARY KEY (day, name))""",
@@ -350,8 +352,13 @@ class SQLStore:
 
     def search_documents(self, group_key: str, query: str, limit: int = 3) -> list[dict]:
         terms = [t for t in re.findall(r"[\w']{3,}", query.lower()) if t not in _STOP][:12]
-        if not terms or not self.fts:
+        if not terms:
             return []
+        if not self.fts:   # Postgres (production): rank documents by how many of the words they contain
+            docs = self.documents(group_key, 200)
+            scored = [(sum(t in (d.get("text") or "").lower() or t in (d.get("name") or "").lower() for t in terms), d)
+                      for d in docs]
+            return [d for n, d in sorted(scored, key=lambda x: -x[0]) if n][:limit]
         ids = [r[0] for r in self._rows("SELECT doc_id FROM documents_fts WHERE documents_fts MATCH ? AND group_key=? "
                                         "ORDER BY bm25(documents_fts) LIMIT ?",
                                         (" OR ".join(f'"{t}"' for t in terms), group_key, limit))]
@@ -698,6 +705,20 @@ class SQLStore:
                                                   "ESCAPE '\\'", (like,))}
         return sorted(keys)
 
+    def purge_mixed_discord_memory(self) -> int:
+        """One time, on request: before 17 Dec, messages from private Discord threads (and channels KREUU
+        couldn't check) could be stored with the whole server's memory. Delete server-wide Discord chat memory
+        (messages, files, summaries) so nothing private can surface; decisions and to-dos stay."""
+        if self._rows("SELECT 1 FROM store_meta WHERE name='purged_mixed_discord'"):
+            return 0
+        n = 0
+        with self.tx():
+            for (k,) in self._rows("SELECT DISTINCT group_key FROM messages WHERE group_key LIKE ? "
+                                   "AND group_key NOT LIKE ?", ("discord:%", "%#%")):
+                n += self.clear_messages(k)
+            self._exec("INSERT INTO store_meta (name, value) VALUES ('purged_mixed_discord', ?)", (str(now()),))
+        return n
+
     def wipe_memory(self, group_key: str) -> dict:
         """'@KREUU forget everything': chat, files, summaries, decisions (with their history), to-dos and
         reminders for this group and its private channels. Settings and the connection stay."""
@@ -897,6 +918,16 @@ class SQLStore:
         self._exec("DELETE FROM email_codes WHERE email=?", (email,))
 
     # -- verified accounts and sessions ---------------------------------------
+    def record_age_check(self, email: str, kind: str) -> None:
+        """Keep a record that this person confirmed their age (the latest time they did)."""
+        if email:
+            self._exec("INSERT INTO age_checks (email, kind, ts) VALUES (?,?,?) ON CONFLICT (email, kind) DO UPDATE "
+                       "SET ts=excluded.ts", (email, kind, now()))
+
+    def age_check(self, email: str, kind: str) -> int:
+        rows = self._rows("SELECT ts FROM age_checks WHERE email=? AND kind=?", (email, kind))
+        return int(rows[0][0]) if rows else 0
+
     def touch_account(self, email: str) -> bool:
         """Create the account on first sign-in; record the sign-in. True if it's new."""
         new = not self._rows("SELECT 1 FROM accounts WHERE email=?", (email,))

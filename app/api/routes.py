@@ -51,6 +51,10 @@ async def body(request: Request) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+ADULT_ONLY = ("KREUU accounts are for people aged 18 or over. Tick the box to confirm you're 18 or older. "
+              "(Groups can include members from 13.)")
+
+
 def client_ip(request: Request) -> str:
     """The visitor's real address, for rate limits. Railway's proxy APPENDS the address it saw to
     X-Forwarded-For, so only the LAST entry is trustworthy: anything before it was typed by the visitor.
@@ -174,8 +178,12 @@ def bearer(request: Request) -> str:
 @router.post("/api/v1/account/code")
 async def account_code(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
+    if d.get("adult") is not True:
+        return err(ADULT_ONLY, 422)
     try:
-        return c.accounts.send_code(str(d.get("email", ""))[:250], _visitor(request))
+        out = c.accounts.send_code(str(d.get("email", ""))[:250], _visitor(request))
+        c.store.record_age_check(str(d.get("email", ""))[:250].strip().lower(), "account_18_plus")
+        return out
     except FormError as e:
         return err(str(e), 422)
 
@@ -219,7 +227,8 @@ async def account_group_forget(setup_id: str, request: Request, c: Container = D
     if not me:
         return err("Please sign in again.", 401)
     try:
-        return c.manage.forget_setup(c.manage.owned(me["email"], setup_id))
+        d = await body(request)
+        return c.manage.forget_setup(c.manage.owned(me["email"], setup_id), str(d.get("confirm", "")))
     except FormError as e:
         return err(str(e), 422)
 
@@ -310,7 +319,7 @@ async def manage_update(request: Request, c: Container = Depends(get_container))
 async def manage_forget(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
     try:
-        return c.manage.forget(str(d.get("key", "")))
+        return c.manage.forget(str(d.get("key", "")), str(d.get("confirm", "")))
     except FormError as e:
         return err(str(e), 422)
 
@@ -532,6 +541,11 @@ async def feedback(request: Request, c: Container = Depends(get_container)):
 @router.post("/api/v1/setups", status_code=201)
 async def setups(request: Request, c: Container = Depends(get_container)):
     d = await body(request)
+    if d.get("adult") is not True:
+        return err(ADULT_ONLY, 422)
+    if d.get("members_13") is not True:
+        return err("Everyone in the group needs to be 13 or older, and to know KREUU is there. Tick the box to "
+                   "confirm.", 422)
     if c.settings.require_verified_email:
         me = c.accounts.who(bearer(request))
         if not me:
